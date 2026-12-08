@@ -48,7 +48,7 @@ function renderApp({ isAuthorized = false } = {}) {
   if (isAuthorized) {
     saveToken(account.token);
   }
-  const request = Promise.all([store.dispatch(checkAuthorization()), store.dispatch(fetchOffers())]);
+  const request = store.dispatch(checkAuthorization());
 
   render(
     <StrictMode>
@@ -312,6 +312,9 @@ describe('Application routing', () => {
     await renderLoadedApp();
 
     expect(await screen.findByRole('heading', { level: 1, name: offer.title })).toBeInTheDocument();
+    expect(server.history.get.map(({ url }) => url).sort()).toEqual([
+      '/login', `/offers/${offer.id}`, `/comments/${offer.id}`, `/offers/${offer.id}/nearby`,
+    ].sort());
     const details = getDetails(offer);
     expect(screen.getByText(details.description)).toBeInTheDocument();
     expect(screen.getByText(`Max ${details.maxAdults} adults`)).toBeInTheDocument();
@@ -368,11 +371,44 @@ describe('Application routing', () => {
     expect(within(map).queryByRole('img', { name: offers[1].title })).not.toBeInTheDocument();
   });
 
+  it('adds the review returned by the server to the current offer after submission', async () => {
+    const user = userEvent.setup();
+    const offer = offers[0];
+    const comment = 'The room was very comfortable and the location was excellent.';
+    const draft = { comment, rating: 4 };
+    server.onPost(`/comments/${offer.id}`, draft).reply(({ headers }) =>
+      headers?.['X-Token'] === account.token ? [201, { ...review, ...draft, id: 'new-review' }] : [401]
+    );
+    window.history.replaceState(null, '', `/offer/${offer.id}`);
+    await renderLoadedApp({ isAuthorized: true });
+
+    const input = await screen.findByRole('textbox', { name: 'Your review' });
+    await user.type(input, comment);
+    await user.click(screen.getByRole('radio', { name: 'good' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByRole('heading', { name: 'Reviews · 2' })).toBeInTheDocument();
+    expect(screen.getByText(comment)).toBeInTheDocument();
+    expect(input).toHaveValue('');
+    expect(server.history.post).toHaveLength(1);
+  });
+
   it('shows 404 for an offer id missing from the server', async () => {
     window.history.replaceState(null, '', '/offer/missing-offer');
     await renderLoadedApp();
 
     expect(await screen.findByRole('heading', { name: '404 Not Found' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/404');
+  });
+
+  it('keeps the offer address when only its comments return 404', async () => {
+    const id = offers[0].id;
+    server.onGet(`/comments/${id}`).reply(404);
+    window.history.replaceState(null, '', `/offer/${id}`);
+    await renderLoadedApp();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this offer');
+    expect(window.location.pathname).toBe(`/offer/${id}`);
   });
 
   it('redirects an unauthorized visitor from favorites to login', async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import CommentForm from '../components/comment-form';
 import Header from '../components/header';
 import Map from '../components/map';
@@ -8,16 +8,16 @@ import OffersList from '../components/offers-list';
 import ReviewsList from '../components/reviews-list';
 import Spinner from '../components/spinner';
 import type { AppDispatch } from '../store';
-import { fetchOfferPage } from '../store/api-actions';
-import { selectAuthorizationStatus, selectFavoriteOffers, selectOfferPage } from '../store/selectors';
-import { offerTypeLabels, type Offer } from '../types/offer';
-import NotFoundPage from './not-found-page';
+import { fetchOfferPage, postReview } from '../store/api-actions';
+import { selectAuthorizationStatus, selectFavoriteOffers, selectOfferPage, selectOffersStatus } from '../store/selectors';
+import { offerTypeLabels, type Offer, type ReviewDraft } from '../types/offer';
 
 function OfferPage() {
   const { id } = useParams();
   const dispatch = useDispatch<AppDispatch>();
   const page = useSelector(selectOfferPage);
   const favorites = useSelector(selectFavoriteOffers);
+  const offersStatus = useSelector(selectOffersStatus);
   const authorizationStatus = useSelector(selectAuthorizationStatus);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
 
@@ -29,13 +29,13 @@ function OfferPage() {
   }, [dispatch, id, authorizationStatus]);
 
   if (!id) {
-    return <NotFoundPage />;
+    return <Navigate to='/404' replace />;
   }
   if (!page || page.id !== id || page.status === 'loading') {
     return <Spinner />;
   }
   if (page.status === 'not-found') {
-    return <NotFoundPage />;
+    return <Navigate to='/404' replace />;
   }
   if (page.status !== 'ready') {
     return (
@@ -48,9 +48,13 @@ function OfferPage() {
 
   const { offer, reviews, nearbyOffers } = page.data;
 
+  async function handleReviewSubmit(draft: ReviewDraft) {
+    await dispatch(postReview({ offerId: offer.id, draft })).unwrap();
+  }
+
   return (
     <div className='page'>
-      <Header favoritesCount={favorites.length} />
+      <Header favoritesCount={offersStatus === 'ready' ? favorites.length : undefined} />
       <main className='page__main page__main--offer'>
         <section className='offer'>
           <div className='offer__gallery-container container'>
@@ -107,7 +111,7 @@ function OfferPage() {
               </div>
               <section className='offer__reviews reviews'>
                 <ReviewsList reviews={reviews} />
-                {authorizationStatus === 'authorized' && <CommentForm key={offer.id} />}
+                {authorizationStatus === 'authorized' && <CommentForm key={offer.id} onSubmit={handleReviewSubmit} />}
               </section>
             </div>
           </div>

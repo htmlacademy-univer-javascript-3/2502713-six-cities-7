@@ -11,6 +11,8 @@ export type Review = {
   date: string;
 };
 
+export type ReviewDraft = Pick<Review, 'rating' | 'comment'>;
+
 type Location = {
   latitude: number;
   longitude: number;

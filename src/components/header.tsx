@@ -6,7 +6,7 @@ import { logout } from '../store/api-actions';
 import { selectAuthorizationStatus, selectAuthRequestPending, selectUser } from '../store/selectors';
 
 type HeaderProps = {
-  favoritesCount: number;
+  favoritesCount?: number;
 };
 
 function Header({ favoritesCount }: HeaderProps) {
@@ -41,7 +41,7 @@ function Header({ favoritesCount }: HeaderProps) {
                         <img className='user__avatar' src={user.avatarUrl} width='20' height='20' alt='' />
                       </div>
                       <span className='header__user-name user__name'>{user.email}</span>
-                      <span className='header__favorite-count'>{favoritesCount}</span>
+                      {favoritesCount !== undefined && <span className='header__favorite-count'>{favoritesCount}</span>}
                     </Link>
                   </li>
                   <li className='header__nav-item'>
