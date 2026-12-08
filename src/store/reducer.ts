@@ -3,7 +3,7 @@ import type { City } from '../cities';
 import type { AuthorizationStatus, UserProfile } from '../types/auth';
 import type { Offer, OfferPageData } from '../types/offer';
 import { changeCity, setAuthorization } from './action';
-import { checkAuthorization, fetchOfferPage, fetchOffers, login, logout } from './api-actions';
+import { checkAuthorization, fetchOfferPage, fetchOffers, login, logout, postReview } from './api-actions';
 
 type OfferPageState =
   | { id: string; status: 'loading' | 'error' | 'not-found' }
@@ -72,6 +72,18 @@ export const reducer = createReducer(initialState, (builder) => {
       if (!action.meta.aborted) {
         state.offerPage = { id: action.meta.arg, status: action.payload === 404 ? 'not-found' : 'error' };
       }
+    })
+    .addCase(postReview.fulfilled, (state, action) => {
+      const page = state.offerPage;
+      if (page?.status === 'ready' && page.id === action.meta.arg.offerId) {
+        const review = action.payload;
+        page.data.reviews = [review, ...page.data.reviews.filter(({ id }) => id !== review.id)];
+      }
+    })
+    .addMatcher(isAnyOf(login.fulfilled, logout.fulfilled), (state) => {
+      state.offers = [];
+      state.offersRequestId = null;
+      state.offersStatus = 'idle';
     })
     .addMatcher(isAnyOf(login.pending, logout.pending), (state) => {
       state.authRequestPending = true;

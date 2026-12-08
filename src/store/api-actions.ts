@@ -3,7 +3,8 @@ import { isAxiosError } from 'axios';
 import type { AxiosInstance } from 'axios';
 import { dropToken, saveToken } from '../services/token';
 import type { AuthCredentials, AuthInfo } from '../types/auth';
-import type { Offer, OfferDetails, OfferPageData, Review } from '../types/offer';
+import type { Offer, OfferDetails, OfferPageData, Review, ReviewDraft } from '../types/offer';
+import type { State } from './reducer';
 import { setAuthorization } from './action';
 
 function acceptSession({ token, ...user }: AuthInfo) {
@@ -27,12 +28,13 @@ export const checkAuthorization = createAsyncThunk<void, void, { extra: AxiosIns
   }
 );
 
-export const fetchOffers = createAsyncThunk<Offer[], void, { extra: AxiosInstance }>(
+export const fetchOffers = createAsyncThunk<Offer[], void, { extra: AxiosInstance; state: State }>(
   'offers/fetch',
   async (_, { extra: api, signal }) => {
     const { data } = await api.get<Offer[]>('/offers', { signal });
     return data;
-  }
+  },
+  { condition: (_, { getState }) => getState().offersStatus !== 'loading' }
 );
 
 export const login = createAsyncThunk<void, AuthCredentials, { extra: AxiosInstance; rejectValue: string }>(
@@ -47,7 +49,6 @@ export const login = createAsyncThunk<void, AuthCredentials, { extra: AxiosInsta
       }
       throw error;
     }
-    dispatch(fetchOffers());
   }
 );
 
@@ -63,7 +64,6 @@ export const logout = createAsyncThunk<void, void, { extra: AxiosInstance }>(
     }
     dropToken();
     dispatch(setAuthorization(null));
-    dispatch(fetchOffers());
   }
 );
 
@@ -71,18 +71,28 @@ export const fetchOfferPage = createAsyncThunk<OfferPageData, string, { extra: A
   'offers/fetchPage',
   async (id, { extra: api, signal, rejectWithValue }) => {
     const offerPath = `/offers/${encodeURIComponent(id)}`;
+    let offer: OfferDetails;
     try {
-      const [offer, reviews, nearby] = await Promise.all([
-        api.get<OfferDetails>(offerPath, { signal }),
-        api.get<Review[]>(`/comments/${encodeURIComponent(id)}`, { signal }),
-        api.get<Offer[]>(`${offerPath}/nearby`, { signal }),
-      ]);
-      return { offer: offer.data, reviews: reviews.data, nearbyOffers: nearby.data.slice(0, 3) };
+      const { data } = await api.get<OfferDetails>(offerPath, { signal });
+      offer = data;
     } catch (error) {
       if (isAxiosError(error) && error.response) {
         return rejectWithValue(error.response.status);
       }
       throw error;
     }
+    const [reviews, nearby] = await Promise.all([
+      api.get<Review[]>(`/comments/${encodeURIComponent(id)}`, { signal }),
+      api.get<Offer[]>(`${offerPath}/nearby`, { signal }),
+    ]);
+    return { offer, reviews: reviews.data, nearbyOffers: nearby.data.slice(0, 3) };
+  }
+);
+
+export const postReview = createAsyncThunk<Review, { offerId: string; draft: ReviewDraft }, { extra: AxiosInstance }>(
+  'reviews/post',
+  async ({ offerId, draft }, { extra: api }) => {
+    const { data } = await api.post<Review>(`/comments/${encodeURIComponent(offerId)}`, draft);
+    return data;
   }
 );
