@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import OffersLoader from './components/offers-loader';
 import PrivateRoute from './components/private-route';
 import FavoritesPage from './pages/favorites-page';
 import LoginPage from './pages/login-page';
@@ -14,13 +15,13 @@ function App({ isAuthorized = false }: AppProps) {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path='/' element={<MainPage />} />
+        <Route path='/' element={<OffersLoader><MainPage /></OffersLoader>} />
         <Route path='/login' element={<LoginPage />} />
         <Route
           path='/favorites'
           element={
             <PrivateRoute isAuthorized={isAuthorized}>
-              <FavoritesPage />
+              <OffersLoader><FavoritesPage /></OffersLoader>
             </PrivateRoute>
           }
         />

@@ -6,7 +6,6 @@ import 'leaflet/dist/leaflet.css';
 
 type MapProps = {
   center: Offer['location'];
-  zoom: number;
   offers: Offer[];
   activeOfferId: Offer['id'] | null;
   variant?: 'cities' | 'offer';
@@ -23,7 +22,7 @@ const activeOfferIcon = new Icon({
   iconUrl: '/img/pin-active.svg',
 });
 
-function OffersMap({ center: { latitude, longitude }, zoom, offers, activeOfferId, variant = 'cities' }: MapProps) {
+function OffersMap({ center: { latitude, longitude, zoom }, offers, activeOfferId, variant = 'cities' }: MapProps) {
   const containerRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markersByIdRef = useRef(new Map<Offer['id'], Marker>());

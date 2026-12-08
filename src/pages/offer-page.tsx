@@ -1,30 +1,51 @@
-import { useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
-import { useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { Link, useParams } from 'react-router-dom';
 import CommentForm from '../components/comment-form';
 import Header from '../components/header';
 import Map from '../components/map';
 import OffersList from '../components/offers-list';
 import ReviewsList from '../components/reviews-list';
-import { selectFavoriteOffers, selectOffers } from '../store/selectors';
-import type { Offer } from '../types/offer';
+import Spinner from '../components/spinner';
+import type { AppDispatch } from '../store';
+import { fetchOfferPage } from '../store/api-actions';
+import { selectFavoriteOffers, selectOfferPage } from '../store/selectors';
+import { offerTypeLabels, type Offer } from '../types/offer';
 import NotFoundPage from './not-found-page';
 
 function OfferPage() {
   const { id } = useParams();
-  const offers = useSelector(selectOffers);
+  const dispatch = useDispatch<AppDispatch>();
+  const page = useSelector(selectOfferPage);
   const favorites = useSelector(selectFavoriteOffers);
-  const offer = offers.find((item) => item.id === id);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
-  const city = offer?.city;
-  const nearbyOffers = useMemo(
-    () => offers.filter((item) => item.id !== id && item.city === city).slice(0, 3),
-    [offers, id, city]
-  );
 
-  if (!offer) {
+  useEffect(() => {
+    if (id) {
+      const request = dispatch(fetchOfferPage(id));
+      return () => request.abort();
+    }
+  }, [dispatch, id]);
+
+  if (!id) {
     return <NotFoundPage />;
   }
+  if (!page || page.id !== id || page.status === 'loading') {
+    return <Spinner />;
+  }
+  if (page.status === 'not-found') {
+    return <NotFoundPage />;
+  }
+  if (page.status !== 'ready') {
+    return (
+      <main className='container'>
+        <p role='alert'>Could not load this offer.</p>
+        <Link to='/'>Back to offers</Link>
+      </main>
+    );
+  }
+
+  const { offer, reviews, nearbyOffers } = page.data;
 
   return (
     <div className='page'>
@@ -58,7 +79,7 @@ function OfferPage() {
                 <span className='offer__rating-value rating__value'>{offer.rating}</span>
               </div>
               <ul className='offer__features'>
-                <li className='offer__feature offer__feature--entire'>{offer.type}</li>
+                <li className='offer__feature offer__feature--entire'>{offerTypeLabels[offer.type]}</li>
                 <li className='offer__feature offer__feature--bedrooms'>{offer.bedrooms} {offer.bedrooms === 1 ? 'Bedroom' : 'Bedrooms'}</li>
                 <li className='offer__feature offer__feature--adults'>Max {offer.maxAdults} adults</li>
               </ul>
@@ -84,12 +105,12 @@ function OfferPage() {
                 <div className='offer__description'><p className='offer__text'>{offer.description}</p></div>
               </div>
               <section className='offer__reviews reviews'>
-                <ReviewsList reviews={offer.reviews} />
+                <ReviewsList reviews={reviews} />
                 <CommentForm key={offer.id} />
               </section>
             </div>
           </div>
-          <Map center={offer.location} zoom={12} offers={nearbyOffers} activeOfferId={activeOfferId} variant='offer' />
+          <Map center={offer.city.location} offers={nearbyOffers} activeOfferId={activeOfferId} variant='offer' />
         </section>
         {nearbyOffers.length > 0 && (
           <div className='container'>

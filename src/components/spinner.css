@@ -1,0 +1,24 @@
+.spinner {
+  min-height: 50vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.spinner__ring {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #e3eaf1;
+  border-top-color: #4481c3;
+  border-radius: 50%;
+  animation: spinner-turn 0.8s linear infinite;
+}
+
+@keyframes spinner-turn {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner__ring { animation: none; }
+}

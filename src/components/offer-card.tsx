@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Offer } from '../types/offer';
+import { offerTypeLabels, type Offer } from '../types/offer';
 
 export type OfferCardVariant = 'cities' | 'favorites' | 'near-places';
 
@@ -40,7 +40,7 @@ function OfferCard({ offer, variant = 'cities', onMouseEnter, onMouseLeave }: Of
           </div>
         </div>
         <h2 className='place-card__name'><Link to={offerPath}>{offer.title}</Link></h2>
-        <p className='place-card__type'>{offer.type}</p>
+        <p className='place-card__type'>{offerTypeLabels[offer.type]}</p>
       </div>
     </article>
   );
