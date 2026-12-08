@@ -1,6 +1,10 @@
 import { createSelector } from '@reduxjs/toolkit';
 import type { State } from './reducer';
 
+export const selectAuthorizationStatus = (state: State) => state.authorizationStatus;
+export const selectUser = (state: State) => state.user;
+export const selectAuthRequestPending = (state: State) => state.authRequestPending;
+
 export const selectCity = (state: State) => state.city;
 export const selectOffers = (state: State) => state.offers;
 export const selectOffersStatus = (state: State) => state.offersStatus;

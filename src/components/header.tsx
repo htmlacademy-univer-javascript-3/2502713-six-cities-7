@@ -1,10 +1,27 @@
+import { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
+import type { AppDispatch } from '../store';
+import { logout } from '../store/api-actions';
+import { selectAuthorizationStatus, selectAuthRequestPending, selectUser } from '../store/selectors';
 
 type HeaderProps = {
   favoritesCount: number;
 };
 
 function Header({ favoritesCount }: HeaderProps) {
+  const dispatch = useDispatch<AppDispatch>();
+  const user = useSelector(selectUser);
+  const status = useSelector(selectAuthorizationStatus);
+  const pending = useSelector(selectAuthRequestPending);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
+  async function handleSignOut() {
+    setLogoutFailed(false);
+    const result = await dispatch(logout());
+    setLogoutFailed(logout.rejected.match(result));
+  }
+
   return (
     <header className='header'>
       <div className='container'>
@@ -16,18 +33,33 @@ function Header({ favoritesCount }: HeaderProps) {
           </div>
           <nav className='header__nav'>
             <ul className='header__nav-list'>
-              <li className='header__nav-item user'>
-                <Link className='header__nav-link header__nav-link--profile' to='/favorites'>
-                  <div className='header__avatar-wrapper user__avatar-wrapper' />
-                  <span className='header__user-name user__name'>Oliver.conner@gmail.com</span>
-                  <span className='header__favorite-count'>{favoritesCount}</span>
-                </Link>
-              </li>
-              <li className='header__nav-item'>
-                <Link className='header__nav-link' to='/login'>
-                  <span className='header__signout'>Sign out</span>
-                </Link>
-              </li>
+              {status === 'authorized' && user && (
+                <>
+                  <li className='header__nav-item user'>
+                    <Link className='header__nav-link header__nav-link--profile' to='/favorites'>
+                      <div className='header__avatar-wrapper user__avatar-wrapper'>
+                        <img className='user__avatar' src={user.avatarUrl} width='20' height='20' alt='' />
+                      </div>
+                      <span className='header__user-name user__name'>{user.email}</span>
+                      <span className='header__favorite-count'>{favoritesCount}</span>
+                    </Link>
+                  </li>
+                  <li className='header__nav-item'>
+                    <button className='header__nav-link button' type='button' onClick={() => void handleSignOut()} disabled={pending}>
+                      <span className='header__signout'>Sign out</span>
+                    </button>
+                    {logoutFailed && <span role='alert'>Could not sign out. Try again.</span>}
+                  </li>
+                </>
+              )}
+              {(status === 'guest' || status === 'error') && (
+                <li className='header__nav-item user'>
+                  <Link className='header__nav-link header__nav-link--profile' to='/login'>
+                    <div className='header__avatar-wrapper user__avatar-wrapper' />
+                    <span className='header__login'>Sign in</span>
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
         </div>

@@ -3,15 +3,16 @@ import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
 import App from './app';
 import { store } from './store';
-import { fetchOffers } from './store/api-actions';
+import { checkAuthorization, fetchOffers } from './store/api-actions';
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
+store.dispatch(checkAuthorization());
 store.dispatch(fetchOffers());
 
 root.render(
   <React.StrictMode>
     <Provider store={store}>
-      <App isAuthorized />
+      <App />
     </Provider>
   </React.StrictMode>
 );

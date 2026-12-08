@@ -1,13 +1,15 @@
 import { ReactElement } from 'react';
+import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
+import { selectAuthorizationStatus } from '../store/selectors';
 
 type PrivateRouteProps = {
-  isAuthorized: boolean;
   children: ReactElement;
 };
 
-function PrivateRoute({ isAuthorized, children }: PrivateRouteProps) {
-  return isAuthorized ? children : <Navigate to='/login' replace />;
+function PrivateRoute({ children }: PrivateRouteProps) {
+  const status = useSelector(selectAuthorizationStatus);
+  return status === 'authorized' ? children : <Navigate to='/login' replace />;
 }
 
 export default PrivateRoute;

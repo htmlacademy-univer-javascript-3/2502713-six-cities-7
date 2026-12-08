@@ -6,8 +6,9 @@ import { Provider } from 'react-redux';
 import App from './app';
 import type { City } from './cities';
 import { createAPI } from './services/api';
+import { getToken, saveToken } from './services/token';
 import { createAppStore } from './store';
-import { fetchOffers } from './store/api-actions';
+import { checkAuthorization, fetchOffers } from './store/api-actions';
 import type { Offer, OfferDetails, Review } from './types/offer';
 
 function makeOffer(id: string, city: City, price: number, rating: number, isFavorite = false): Offer {
@@ -40,15 +41,19 @@ function getDetails({ previewImage, ...offer }: Offer): OfferDetails {
 
 const api = createAPI();
 const server = new MockAdapter(api);
+const account = { email: 'traveler@example.com', name: 'Traveler', avatarUrl: '/avatar.jpg', isPro: false, token: 'test-token' };
 
 function renderApp({ isAuthorized = false } = {}) {
   const store = createAppStore(api);
-  const request = store.dispatch(fetchOffers());
+  if (isAuthorized) {
+    saveToken(account.token);
+  }
+  const request = Promise.all([store.dispatch(checkAuthorization()), store.dispatch(fetchOffers())]);
 
   render(
     <StrictMode>
       <Provider store={store}>
-        <App isAuthorized={isAuthorized} />
+        <App />
       </Provider>
     </StrictMode>
   );
@@ -68,6 +73,15 @@ describe('Application routing', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     server.reset();
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    server.onGet('/login').reply(({ headers }) =>
+      headers?.['X-Token'] === account.token ? [200, account] : [401]
+    );
     server.onGet('/offers').reply(200, offers);
     offers.forEach((offer) => {
       server.onGet(`/offers/${offer.id}`).reply(200, getDetails(offer));
@@ -78,7 +92,10 @@ describe('Application routing', () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it('selects Paris on startup and lists the six cities in order', async () => {
     const { request } = renderApp();
@@ -88,7 +105,8 @@ describe('Application routing', () => {
       await request;
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(server.history.get.map(({ url }) => url)).toEqual(['/offers']);
+    expect(server.history.get.map(({ url }) => url)).toEqual(['/login', '/offers']);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
 
     const cityList = screen.getByRole('region', { name: 'Cities' });
     expect(within(cityList).getAllByRole('button').map((button) => button.textContent)).toEqual([
@@ -214,6 +232,81 @@ describe('Application routing', () => {
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
+  it('signs in, uses the token for favorites and signs out of the private page', async () => {
+    const user = userEvent.setup();
+    const credentials = { email: account.email, password: 'pass123' };
+    server.onPost('/login', credentials).reply(200, account);
+    server.onDelete('/logout').reply(204);
+    server.onGet('/offers').reply(({ headers }) =>
+      [200, headers?.['X-Token'] === account.token ? offers : []]
+    );
+    const store = await renderLoadedApp();
+    await user.click(screen.getByRole('link', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-mail'), credentials.email);
+    await user.type(screen.getByLabelText('Password'), credentials.password);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const profile = await screen.findByRole('link', { name: 'traveler@example.com 3' });
+    expect(window.location.pathname).toBe('/');
+    expect(getToken()).toBe(account.token);
+    expect(store.getState().authorizationStatus).toBe('authorized');
+    await user.click(profile);
+    expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+    expect(server.history.delete[0].headers?.['X-Token']).toBe(account.token);
+    expect(getToken()).toBeNull();
+    expect(store.getState().authorizationStatus).toBe('guest');
+  });
+
+  it('rejects a blank password locally and lets the visitor correct a rejected login', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/login');
+    server.onPost('/login').replyOnce(400, { message: 'Invalid credentials.' });
+    await renderLoadedApp();
+    await user.type(screen.getByLabelText('E-mail'), account.email);
+    const password = screen.getByLabelText('Password');
+    await user.type(password, '   ');
+    const submit = screen.getByRole('button', { name: 'Sign in' });
+    await user.click(submit);
+    expect(screen.getByRole('alert')).toHaveTextContent('non-space character');
+    expect(server.history.post).toHaveLength(0);
+    await user.clear(password);
+    await user.type(password, 'pass123');
+    await user.click(submit);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials.');
+    expect(submit).toBeEnabled();
+    expect(getToken()).toBeNull();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('waits for the session check and redirects a signed-in visitor from login to home', async () => {
+    window.history.replaceState(null, '', '/login');
+    const { request } = renderApp({ isAuthorized: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Checking sign-in status');
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    await act(async () => {
+      await request;
+    });
+    expect(window.location.pathname).toBe('/');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('keeps the token on a network error and removes it when a retry returns 401', async () => {
+    window.history.replaceState(null, '', '/favorites');
+    saveToken('expired-token');
+    server.onGet('/login').networkError();
+    await renderLoadedApp();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not check your sign-in status');
+    expect(getToken()).toBe('expired-token');
+    server.onGet('/login').reply(401);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(getToken()).toBeNull();
+  });
+
   it.each(offers)('opens the details for offer $id by its address', async (offer) => {
     window.history.replaceState(null, '', `/offer/${offer.id}`);
     await renderLoadedApp();
@@ -222,7 +315,7 @@ describe('Application routing', () => {
     const details = getDetails(offer);
     expect(screen.getByText(details.description)).toBeInTheDocument();
     expect(screen.getByText(`Max ${details.maxAdults} adults`)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Your review' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Your review' })).not.toBeInTheDocument();
     const hasReview = offer.id === offers[0].id;
     expect(screen.getByRole('heading', { name: `Reviews · ${hasReview ? 1 : 0}` })).toBeInTheDocument();
     if (hasReview) {
@@ -257,7 +350,7 @@ describe('Application routing', () => {
   it('resets the comment form when a neighbouring offer is opened', async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', `/offer/${offers[0].id}`);
-    await renderLoadedApp();
+    await renderLoadedApp({ isAuthorized: true });
     await user.type(await screen.findByRole('textbox', { name: 'Your review' }), 'A draft for the first apartment');
     await user.click(screen.getByRole('radio', { name: 'good' }));
 
@@ -295,7 +388,7 @@ describe('Application routing', () => {
     const user = userEvent.setup();
     await renderLoadedApp({ isAuthorized: true });
 
-    await user.click(screen.getByRole('link', { name: /Oliver.conner@gmail.com/ }));
+    await user.click(screen.getByRole('link', { name: new RegExp(account.email) }));
 
     expect(window.location.pathname).toBe('/favorites');
     expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();

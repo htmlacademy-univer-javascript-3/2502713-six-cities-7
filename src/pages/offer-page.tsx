@@ -9,7 +9,7 @@ import ReviewsList from '../components/reviews-list';
 import Spinner from '../components/spinner';
 import type { AppDispatch } from '../store';
 import { fetchOfferPage } from '../store/api-actions';
-import { selectFavoriteOffers, selectOfferPage } from '../store/selectors';
+import { selectAuthorizationStatus, selectFavoriteOffers, selectOfferPage } from '../store/selectors';
 import { offerTypeLabels, type Offer } from '../types/offer';
 import NotFoundPage from './not-found-page';
 
@@ -18,14 +18,15 @@ function OfferPage() {
   const dispatch = useDispatch<AppDispatch>();
   const page = useSelector(selectOfferPage);
   const favorites = useSelector(selectFavoriteOffers);
+  const authorizationStatus = useSelector(selectAuthorizationStatus);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
 
   useEffect(() => {
-    if (id) {
+    if (id && authorizationStatus !== 'unknown') {
       const request = dispatch(fetchOfferPage(id));
       return () => request.abort();
     }
-  }, [dispatch, id]);
+  }, [dispatch, id, authorizationStatus]);
 
   if (!id) {
     return <NotFoundPage />;
@@ -106,7 +107,7 @@ function OfferPage() {
               </div>
               <section className='offer__reviews reviews'>
                 <ReviewsList reviews={reviews} />
-                <CommentForm key={offer.id} />
+                {authorizationStatus === 'authorized' && <CommentForm key={offer.id} />}
               </section>
             </div>
           </div>
