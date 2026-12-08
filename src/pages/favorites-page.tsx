@@ -8,7 +8,7 @@ import { selectFavoriteOffers } from '../store/selectors';
 function FavoritesPage() {
   const dispatch = useDispatch();
   const offers = useSelector(selectFavoriteOffers);
-  const cities = [...new Set(offers.map((offer) => offer.city))];
+  const cities = [...new Set(offers.map((offer) => offer.city.name))];
   const isEmpty = offers.length === 0;
 
   return (
@@ -36,7 +36,7 @@ function FavoritesPage() {
                           <Link className='locations__item-link' to='/' onClick={() => dispatch(changeCity(city))}><span>{city}</span></Link>
                         </div>
                       </div>
-                      <OffersList offers={offers.filter((offer) => offer.city === city)} variant='favorites' />
+                      <OffersList offers={offers.filter((offer) => offer.city.name === city)} variant='favorites' />
                     </li>
                   ))}
                 </ul>

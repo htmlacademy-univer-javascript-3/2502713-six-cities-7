@@ -11,29 +11,50 @@ export type Review = {
   date: string;
 };
 
+type Location = {
+  latitude: number;
+  longitude: number;
+  zoom: number;
+};
+
+export const offerTypeLabels = {
+  apartment: 'Apartment',
+  room: 'Room',
+  house: 'House',
+  hotel: 'Hotel',
+};
+
 export type Offer = {
   id: string;
   title: string;
-  description: string;
-  type: 'Apartment' | 'Room' | 'House' | 'Hotel';
+  type: keyof typeof offerTypeLabels;
   price: number;
   previewImage: string;
-  images: string[];
   isPremium: boolean;
   isFavorite: boolean;
   rating: number;
+  city: {
+    name: City;
+    location: Location;
+  };
+  location: Location;
+};
+
+export type OfferDetails = Omit<Offer, 'previewImage'> & {
+  description: string;
+  images: string[];
   bedrooms: number;
   maxAdults: number;
   goods: string[];
-  city: City;
-  location: {
-    latitude: number;
-    longitude: number;
-  };
   host: {
     name: string;
     avatarUrl: string;
     isPro: boolean;
   };
+};
+
+export type OfferPageData = {
+  offer: OfferDetails;
   reviews: Review[];
+  nearbyOffers: Offer[];
 };

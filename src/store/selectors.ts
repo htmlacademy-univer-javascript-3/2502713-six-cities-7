@@ -3,10 +3,12 @@ import type { State } from './reducer';
 
 export const selectCity = (state: State) => state.city;
 export const selectOffers = (state: State) => state.offers;
+export const selectOffersStatus = (state: State) => state.offersStatus;
+export const selectOfferPage = (state: State) => state.offerPage;
 
 export const selectCityOffers = createSelector(
   [selectOffers, selectCity],
-  (offers, city) => offers.filter((offer) => offer.city === city)
+  (offers, city) => offers.filter((offer) => offer.city.name === city)
 );
 
 export const selectFavoriteOffers = createSelector(

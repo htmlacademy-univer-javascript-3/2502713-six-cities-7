@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { cities, cityCenters } from '../cities';
+import { cities } from '../cities';
 import CityList from '../components/city-list';
 import Header from '../components/header';
 import Map from '../components/map';
@@ -11,8 +11,6 @@ import { changeCity } from '../store/action';
 import { selectCity, selectCityOffers, selectFavoriteOffers } from '../store/selectors';
 import type { Offer } from '../types/offer';
 import MainEmptyPage from './main-empty-page';
-
-const mapZoom = 12;
 
 function MainPage() {
   const city = useSelector(selectCity);
@@ -46,7 +44,7 @@ function MainPage() {
                 <OffersList offers={sortedOffers} onActiveOfferChange={setActiveOfferId} />
               </section>
               <div className='cities__right-section'>
-                <Map center={cityCenters[city]} zoom={mapZoom} offers={cityOffers} activeOfferId={activeOfferId} />
+                <Map center={cityOffers[0].city.location} offers={cityOffers} activeOfferId={activeOfferId} />
               </div>
             </div>
           )}

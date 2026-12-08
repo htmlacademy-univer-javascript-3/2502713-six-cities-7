@@ -1,19 +1,49 @@
-import { configureStore } from '@reduxjs/toolkit';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import MockAdapter from 'axios-mock-adapter';
 import { StrictMode } from 'react';
 import { Provider } from 'react-redux';
 import App from './app';
-import { offers } from './mocks/offers';
-import { loadOffers } from './store/action';
-import { reducer } from './store/reducer';
+import type { City } from './cities';
+import { createAPI } from './services/api';
+import { createAppStore } from './store';
+import { fetchOffers } from './store/api-actions';
+import type { Offer, OfferDetails, Review } from './types/offer';
 
-const parisOffers = offers.filter((offer) => offer.city === 'Paris');
-const amsterdamOffers = offers.filter((offer) => offer.city === 'Amsterdam');
+function makeOffer(id: string, city: City, price: number, rating: number, isFavorite = false): Offer {
+  const location = { latitude: 50, longitude: 4, zoom: 12 };
+  return {
+    id, title: `Rental ${id}`, price, rating, isFavorite, isPremium: false, type: 'room',
+    previewImage: `/img/${id}.jpg`, location, city: { name: city, location },
+  };
+}
 
-function renderApp({ initialOffers = offers, isAuthorized = false } = {}) {
-  const store = configureStore({ reducer });
-  store.dispatch(loadOffers(initialOffers));
+const amsterdamOffers = [
+  makeOffer('a', 'Amsterdam', 100, 4.8),
+  makeOffer('b', 'Amsterdam', 80, 4.1, true),
+  makeOffer('c', 'Amsterdam', 120, 4.5, true),
+  makeOffer('d', 'Amsterdam', 150, 5, true),
+];
+const parisOffers = [makeOffer('e', 'Paris', 90, 4), makeOffer('f', 'Paris', 70, 5)];
+const offers = [...amsterdamOffers, ...parisOffers];
+const review: Review = {
+  id: 'review', user: { name: 'Guest', avatarUrl: '/avatar.jpg' },
+  rating: 5, comment: 'Very quiet room.', date: '2025-01-02',
+};
+
+function getDetails({ previewImage, ...offer }: Offer): OfferDetails {
+  return {
+    ...offer, description: `Description for ${offer.title}`, images: [previewImage], bedrooms: 1,
+    maxAdults: 2, goods: ['Kitchen'], host: { name: 'Host', avatarUrl: '/host.jpg', isPro: true },
+  };
+}
+
+const api = createAPI();
+const server = new MockAdapter(api);
+
+function renderApp({ isAuthorized = false } = {}) {
+  const store = createAppStore(api);
+  const request = store.dispatch(fetchOffers());
 
   render(
     <StrictMode>
@@ -23,18 +53,42 @@ function renderApp({ initialOffers = offers, isAuthorized = false } = {}) {
     </StrictMode>
   );
 
+  return { store, request };
+}
+
+async function renderLoadedApp(options: { isAuthorized?: boolean } = {}) {
+  const { store, request } = renderApp(options);
+  await act(async () => {
+    await request;
+  });
   return store;
 }
 
 describe('Application routing', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
+    server.reset();
+    server.onGet('/offers').reply(200, offers);
+    offers.forEach((offer) => {
+      server.onGet(`/offers/${offer.id}`).reply(200, getDetails(offer));
+      server.onGet(`/comments/${offer.id}`).reply(200, offer.id === offers[0].id ? [review] : []);
+      server.onGet(`/offers/${offer.id}/nearby`).reply(200,
+        offers.filter((other) => other.id !== offer.id && other.city.name === offer.city.name)
+      );
+    });
   });
 
   afterEach(cleanup);
 
-  it('selects Paris on startup and lists the six cities in order', () => {
-    renderApp();
+  it('selects Paris on startup and lists the six cities in order', async () => {
+    const { request } = renderApp();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading offers');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    await act(async () => {
+      await request;
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(server.history.get.map(({ url }) => url)).toEqual(['/offers']);
 
     const cityList = screen.getByRole('region', { name: 'Cities' });
     expect(within(cityList).getAllByRole('button').map((button) => button.textContent)).toEqual([
@@ -52,9 +106,20 @@ describe('Application routing', () => {
     expect(within(map).getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument();
   });
 
+  it('offers a retry after a network error and handles an empty response', async () => {
+    server.onGet('/offers').networkError();
+    await renderLoadedApp();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load rental offers');
+    expect(screen.queryByText('0 places to stay in Paris')).not.toBeInTheDocument();
+    server.onGet('/offers').reply(200, []);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('0 places to stay in Paris')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('sorts by price and rating and restores the original order with Popular', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderLoadedApp();
     await user.click(screen.getByRole('button', { name: 'Amsterdam' }));
 
     const [apartment, room, canal, cozy] = amsterdamOffers;
@@ -81,7 +146,7 @@ describe('Application routing', () => {
 
   it('highlights only the marker for the hovered card after sorting and clears it on leave', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderLoadedApp();
     await user.click(screen.getByRole('button', { name: 'Sort by Popular' }));
     await user.click(screen.getByRole('button', { name: 'Price: low to high' }));
 
@@ -102,10 +167,11 @@ describe('Application routing', () => {
     expect(secondPin).toHaveAttribute('src', '/img/pin.svg');
   });
 
-  it('replaces the city results and markers when new offers are loaded', () => {
-    const store = renderApp();
-    act(() => {
-      store.dispatch(loadOffers([parisOffers[1], ...amsterdamOffers]));
+  it('replaces the city results and markers when new offers are loaded', async () => {
+    const store = await renderLoadedApp();
+    server.onGet('/offers').reply(200, [parisOffers[1], ...amsterdamOffers]);
+    await act(async () => {
+      await store.dispatch(fetchOffers());
     });
 
     expect(screen.getByRole('heading', { name: '1 place to stay in Paris' })).toBeInTheDocument();
@@ -118,7 +184,7 @@ describe('Application routing', () => {
 
   it('updates the heading, cards and markers when switching cities, including an empty city', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderLoadedApp();
     await user.click(screen.getByRole('button', { name: 'Amsterdam' }));
 
     expect(screen.getByRole('button', { name: 'Amsterdam', pressed: true })).toBeInTheDocument();
@@ -141,26 +207,28 @@ describe('Application routing', () => {
     expect(screen.getAllByRole('article')).toHaveLength(parisOffers.length);
   });
 
-  it('opens the login page by its address', () => {
+  it('opens the login page by its address', async () => {
     window.history.replaceState(null, '', '/login');
-    renderApp();
+    await renderLoadedApp();
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it.each(offers)('opens the details for offer $id by its address', (offer) => {
+  it.each(offers)('opens the details for offer $id by its address', async (offer) => {
     window.history.replaceState(null, '', `/offer/${offer.id}`);
-    renderApp();
+    await renderLoadedApp();
 
-    expect(screen.getByRole('heading', { level: 1, name: offer.title })).toBeInTheDocument();
-    expect(screen.getByText(offer.description)).toBeInTheDocument();
-    expect(screen.getByText(`Max ${offer.maxAdults} adults`)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: offer.title })).toBeInTheDocument();
+    const details = getDetails(offer);
+    expect(screen.getByText(details.description)).toBeInTheDocument();
+    expect(screen.getByText(`Max ${details.maxAdults} adults`)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your review' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: `Reviews · ${offer.reviews.length}` })).toBeInTheDocument();
-    offer.reviews.forEach((review) => {
+    const hasReview = offer.id === offers[0].id;
+    expect(screen.getByRole('heading', { name: `Reviews · ${hasReview ? 1 : 0}` })).toBeInTheDocument();
+    if (hasReview) {
       expect(screen.getByText(review.comment)).toBeInTheDocument();
-    });
-    const nearbyCount = Math.min(3, offers.filter((item) => item.city === offer.city && item.id !== offer.id).length);
+    }
+    const nearbyCount = Math.min(3, offers.filter((item) => item.city.name === offer.city.name && item.id !== offer.id).length);
     expect(screen.queryAllByRole('article')).toHaveLength(nearbyCount);
 
     const map = screen.getByRole('region', { name: 'Rental offers map' });
@@ -176,30 +244,30 @@ describe('Application routing', () => {
 
   it('opens the matching offer when its card title is clicked', async () => {
     const user = userEvent.setup();
-    renderApp();
+    await renderLoadedApp();
     await user.click(screen.getByRole('button', { name: 'Amsterdam' }));
 
     await user.click(within(screen.getByRole('heading', { name: offers[1].title })).getByRole('link'));
 
     expect(window.location.pathname).toBe(`/offer/${offers[1].id}`);
-    expect(screen.getByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
-    expect(screen.getByText(offers[1].description)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
+    expect(screen.getByText(getDetails(offers[1]).description)).toBeInTheDocument();
   });
 
   it('resets the comment form when a neighbouring offer is opened', async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', `/offer/${offers[0].id}`);
-    renderApp();
-    await user.type(screen.getByRole('textbox', { name: 'Your review' }), 'A draft for the first apartment');
+    await renderLoadedApp();
+    await user.type(await screen.findByRole('textbox', { name: 'Your review' }), 'A draft for the first apartment');
     await user.click(screen.getByRole('radio', { name: 'good' }));
 
     await user.click(within(screen.getByRole('heading', { name: offers[1].title })).getByRole('link'));
 
-    expect(screen.getByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your review' })).toHaveValue('');
     expect(screen.getByRole('radio', { name: 'good' })).not.toBeChecked();
     expect(screen.getByRole('heading', { name: 'Reviews · 0' })).toBeInTheDocument();
-    expect(screen.queryByText(offers[0].reviews[0].comment)).not.toBeInTheDocument();
+    expect(screen.queryByText(review.comment)).not.toBeInTheDocument();
 
     const map = screen.getByRole('region', { name: 'Rental offers map' });
     expect(within(map).getAllByRole('img')).toHaveLength(3);
@@ -207,16 +275,16 @@ describe('Application routing', () => {
     expect(within(map).queryByRole('img', { name: offers[1].title })).not.toBeInTheDocument();
   });
 
-  it('shows 404 for an offer id missing from the supplied data', () => {
+  it('shows 404 for an offer id missing from the server', async () => {
     window.history.replaceState(null, '', '/offer/missing-offer');
-    renderApp();
+    await renderLoadedApp();
 
-    expect(screen.getByRole('heading', { name: '404 Not Found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '404 Not Found' })).toBeInTheDocument();
   });
 
-  it('redirects an unauthorized visitor from favorites to login', () => {
+  it('redirects an unauthorized visitor from favorites to login', async () => {
     window.history.replaceState(null, '', '/favorites');
-    renderApp();
+    await renderLoadedApp();
 
     expect(window.location.pathname).toBe('/login');
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
@@ -225,7 +293,7 @@ describe('Application routing', () => {
 
   it('opens favorites from the header and navigates to a saved offer for an authorized visitor', async () => {
     const user = userEvent.setup();
-    renderApp({ isAuthorized: true });
+    await renderLoadedApp({ isAuthorized: true });
 
     await user.click(screen.getByRole('link', { name: /Oliver.conner@gmail.com/ }));
 
@@ -237,14 +305,14 @@ describe('Application routing', () => {
     await user.click(within(screen.getByRole('heading', { name: offers[1].title })).getByRole('link'));
 
     expect(window.location.pathname).toBe(`/offer/${offers[1].id}`);
-    expect(screen.getByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
-    expect(screen.getByText(offers[1].description)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: offers[1].title })).toBeInTheDocument();
+    expect(screen.getByText(getDetails(offers[1]).description)).toBeInTheDocument();
   });
 
   it('shows 404 for an unknown nested address and lets the visitor return home', async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', '/unknown/nested');
-    renderApp();
+    await renderLoadedApp();
 
     expect(screen.getByRole('heading', { name: '404 Not Found' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'На главную' }));
@@ -253,11 +321,11 @@ describe('Application routing', () => {
     expect(screen.getByText('2 places to stay in Paris')).toBeInTheDocument();
   });
 
-  it('allows an authorized visitor to see private content', () => {
+  it('allows an authorized visitor to see private content', async () => {
     const favoriteOffers = offers.filter((offer) => offer.isFavorite);
 
     window.history.replaceState(null, '', '/favorites');
-    renderApp({ isAuthorized: true });
+    await renderLoadedApp({ isAuthorized: true });
 
     expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(favoriteOffers.length);
@@ -268,9 +336,10 @@ describe('Application routing', () => {
     });
   });
 
-  it('shows the empty favorites page when there are no saved offers', () => {
+  it('shows the empty favorites page when there are no saved offers', async () => {
     window.history.replaceState(null, '', '/favorites');
-    renderApp({ initialOffers: parisOffers, isAuthorized: true });
+    server.onGet('/offers').reply(200, parisOffers);
+    await renderLoadedApp({ isAuthorized: true });
 
     expect(screen.getByText('Nothing yet saved.')).toBeInTheDocument();
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
