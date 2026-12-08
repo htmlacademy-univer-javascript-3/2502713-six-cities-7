@@ -1,9 +1,36 @@
-import { useDispatch } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { Link, Navigate } from 'react-router-dom';
+import type { AppDispatch } from '../store';
 import { changeCity } from '../store/action';
+import { login } from '../store/api-actions';
+import { selectAuthorizationStatus, selectAuthRequestPending } from '../store/selectors';
 
 function LoginPage() {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
+  const status = useSelector(selectAuthorizationStatus);
+  const pending = useSelector(selectAuthRequestPending);
+  const [error, setError] = useState('');
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get('email')).trim();
+    const password = String(data.get('password'));
+    if (!password.trim()) {
+      setError('Enter a password with at least one non-space character.');
+      return;
+    }
+    setError('');
+    const result = await dispatch(login({ email, password }));
+    if (login.rejected.match(result)) {
+      setError(result.payload || 'Could not sign in. Please try again.');
+    }
+  }
+
+  if (status === 'authorized') {
+    return <Navigate to='/' replace />;
+  }
 
   return (
     <div className='page page--gray page--login'>
@@ -24,20 +51,21 @@ function LoginPage() {
             <h1 className='login__title'>
               Sign in
             </h1>
-            <form className='login__form form' action='#' method='post'>
+            <form className='login__form form' onSubmit={(event) => void handleSubmit(event)}>
               <div className='login__input-wrapper form__input-wrapper'>
-                <label className='visually-hidden'>
+                <label className='visually-hidden' htmlFor='login-email'>
                   E-mail
                 </label>
-                <input className='login__input form__input' type='email' name='email' placeholder='Email' required />
+                <input className='login__input form__input' id='login-email' type='email' name='email' autoComplete='username' placeholder='Email' required />
               </div>
               <div className='login__input-wrapper form__input-wrapper'>
-                <label className='visually-hidden'>
+                <label className='visually-hidden' htmlFor='login-password'>
                   Password
                 </label>
-                <input className='login__input form__input' type='password' name='password' placeholder='Password' required />
+                <input className='login__input form__input' id='login-password' type='password' name='password' autoComplete='current-password' placeholder='Password' required />
               </div>
-              <button className='login__submit form__submit button' type='submit'>
+              {error && <p role='alert'>{error}</p>}
+              <button className='login__submit form__submit button' type='submit' disabled={pending}>
                 Sign in
               </button>
             </form>
