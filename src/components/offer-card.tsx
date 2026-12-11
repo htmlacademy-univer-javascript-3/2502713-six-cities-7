@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { offerTypeLabels, type Offer } from '../types/offer';
 
@@ -6,16 +7,19 @@ export type OfferCardVariant = 'cities' | 'favorites' | 'near-places';
 type OfferCardProps = {
   offer: Offer;
   variant?: OfferCardVariant;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
+  onActiveOfferChange?: (offerId: Offer['id'] | null) => void;
 };
 
-function OfferCard({ offer, variant = 'cities', onMouseEnter, onMouseLeave }: OfferCardProps) {
+function OfferCard({ offer, variant = 'cities', onActiveOfferChange }: OfferCardProps) {
   const isFavoriteCard = variant === 'favorites';
   const offerPath = `/offer/${offer.id}`;
 
   return (
-    <article className={`${variant}__card place-card`} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
+    <article
+      className={`${variant}__card place-card`}
+      onMouseEnter={onActiveOfferChange && (() => onActiveOfferChange(offer.id))}
+      onMouseLeave={onActiveOfferChange && (() => onActiveOfferChange(null))}
+    >
       {offer.isPremium && <div className='place-card__mark'><span>Premium</span></div>}
       <div className={`${variant}__image-wrapper place-card__image-wrapper`}>
         <Link to={offerPath}>
@@ -46,4 +50,5 @@ function OfferCard({ offer, variant = 'cities', onMouseEnter, onMouseLeave }: Of
   );
 }
 
-export default OfferCard;
+const MemoizedOfferCard = memo(OfferCard);
+export default MemoizedOfferCard;

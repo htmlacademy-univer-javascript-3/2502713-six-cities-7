@@ -1,19 +1,16 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import type { AppDispatch } from '../store';
 import { logout } from '../store/api-actions';
-import { selectAuthorizationStatus, selectAuthRequestPending, selectUser } from '../store/selectors';
+import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectUser } from '../store/selectors';
 
-type HeaderProps = {
-  favoritesCount?: number;
-};
-
-function Header({ favoritesCount }: HeaderProps) {
+function Header() {
   const dispatch = useDispatch<AppDispatch>();
   const user = useSelector(selectUser);
   const status = useSelector(selectAuthorizationStatus);
   const pending = useSelector(selectAuthRequestPending);
+  const favoritesCount = useSelector(selectFavoritesCount);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
   async function handleSignOut() {
@@ -68,4 +65,5 @@ function Header({ favoritesCount }: HeaderProps) {
   );
 }
 
-export default Header;
+const MemoizedHeader = memo(Header);
+export default MemoizedHeader;

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Icon, Map as LeafletMap, layerGroup, marker, tileLayer } from 'leaflet';
 import type { Marker } from 'leaflet';
 import { Offer } from '../types/offer';
@@ -88,4 +88,5 @@ function OffersMap({ center: { latitude, longitude, zoom }, offers, activeOfferI
   return <section className={`${variant}__map map`} ref={containerRef} aria-label='Rental offers map' />;
 }
 
-export default OffersMap;
+const MemoizedOffersMap = memo(OffersMap);
+export default MemoizedOffersMap;
