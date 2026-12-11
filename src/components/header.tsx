@@ -3,7 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import type { AppDispatch } from '../store';
 import { logout } from '../store/api-actions';
-import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectUser } from '../store/selectors';
+import { fetchFavorites } from '../store/favorites-actions';
+import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectFavoritesStatus, selectUser } from '../store/selectors';
 
 function Header() {
   const dispatch = useDispatch<AppDispatch>();
@@ -11,6 +12,7 @@ function Header() {
   const status = useSelector(selectAuthorizationStatus);
   const pending = useSelector(selectAuthRequestPending);
   const favoritesCount = useSelector(selectFavoritesCount);
+  const favoritesStatus = useSelector(selectFavoritesStatus);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
   async function handleSignOut() {
@@ -40,6 +42,9 @@ function Header() {
                       <span className='header__user-name user__name'>{user.email}</span>
                       {favoritesCount !== undefined && <span className='header__favorite-count'>{favoritesCount}</span>}
                     </Link>
+                    {favoritesStatus === 'error' && (
+                      <button type='button' onClick={() => void dispatch(fetchFavorites())}>Retry loading bookmarks</button>
+                    )}
                   </li>
                   <li className='header__nav-item'>
                     <button className='header__nav-link button' type='button' onClick={() => void handleSignOut()} disabled={pending}>

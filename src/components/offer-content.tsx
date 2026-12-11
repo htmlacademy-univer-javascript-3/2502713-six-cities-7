@@ -4,6 +4,7 @@ import type { AppDispatch } from '../store';
 import { postReview } from '../store/api-actions';
 import { offerTypeLabels, type OfferDetails, type Review, type ReviewDraft } from '../types/offer';
 import CommentForm from './comment-form';
+import BookmarkButton from './bookmark-button';
 import ReviewsList from './reviews-list';
 
 type OfferContentProps = {
@@ -35,10 +36,7 @@ function OfferContent({ offer, reviews, canReview }: OfferContentProps) {
           {offer.isPremium && <div className='offer__mark'><span>Premium</span></div>}
           <div className='offer__name-wrapper'>
             <h1 className='offer__name'>{offer.title}</h1>
-            <button className={`offer__bookmark-button${offer.isFavorite ? ' offer__bookmark-button--active' : ''} button`} type='button'>
-              <svg className='offer__bookmark-icon' width='31' height='33'><use xlinkHref='#icon-bookmark' /></svg>
-              <span className='visually-hidden'>{offer.isFavorite ? 'In bookmarks' : 'To bookmarks'}</span>
-            </button>
+            <BookmarkButton offerId={offer.id} variant='offer' />
           </div>
           <div className='offer__rating rating'>
             <div className='offer__stars rating__stars'>

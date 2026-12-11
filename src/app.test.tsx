@@ -84,6 +84,9 @@ describe('Application routing', () => {
       headers?.['X-Token'] === account.token ? [200, account] : [401]
     );
     server.onGet('/offers').reply(200, offers);
+    server.onGet('/favorite').reply(({ headers }) =>
+      headers?.['X-Token'] === account.token ? [200, offers.filter((offer) => offer.isFavorite)] : [401]
+    );
     offers.forEach((offer) => {
       server.onGet(`/offers/${offer.id}`).reply(200, getDetails(offer));
       server.onGet(`/comments/${offer.id}`).reply(200, offer.id === offers[0].id ? [review] : []);
@@ -129,10 +132,11 @@ describe('Application routing', () => {
     server.onGet('/offers').networkError();
     await renderLoadedApp();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load rental offers');
-    expect(screen.queryByText('0 places to stay in Paris')).not.toBeInTheDocument();
+    expect(screen.queryByText('No places to stay available')).not.toBeInTheDocument();
     server.onGet('/offers').reply(200, []);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('0 places to stay in Paris')).toBeInTheDocument();
+    expect(await screen.findByText('No places to stay available')).toBeInTheDocument();
+    expect(screen.getByText('We could not find any property available at the moment in Paris')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
@@ -217,7 +221,8 @@ describe('Application routing', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Dusseldorf' }));
-    expect(screen.getByRole('heading', { name: '0 places to stay in Dusseldorf' })).toBeInTheDocument();
+    expect(screen.getByText('No places to stay available')).toBeInTheDocument();
+    expect(screen.getByText('We could not find any property available at the moment in Dusseldorf')).toBeInTheDocument();
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Rental offers map' })).not.toBeInTheDocument();
 
@@ -439,6 +444,55 @@ describe('Application routing', () => {
     expect(screen.getByText(getDetails(offers[1]).description)).toBeInTheDocument();
   });
 
+  it('sends a guest who clicks a bookmark to login without sending a favorite request', async () => {
+    await renderLoadedApp();
+    await userEvent.click(within(screen.getAllByRole('article')[0]).getByRole('button'));
+    expect(window.location.pathname).toBe('/login');
+    expect(server.history.post).toHaveLength(0);
+    expect(server.history.get.map(({ url }) => url)).not.toContain('/favorite');
+  });
+
+  it('adds a catalog offer, shows it on its details page and removes the last saved offer', async () => {
+    const user = userEvent.setup();
+    const offer = parisOffers[0];
+    server.onGet('/favorite').reply(200, []);
+    server.onPost(`/favorite/${offer.id}/1`).reply(201, { ...getDetails(offer), isFavorite: true });
+    server.onPost(`/favorite/${offer.id}/0`).reply(200, getDetails(offer));
+    await renderLoadedApp({ isAuthorized: true });
+
+    await user.click(within(screen.getAllByRole('article')[0]).getByRole('button', { pressed: false }));
+    expect(within(screen.getAllByRole('article')[0]).getByRole('button', { pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: `${account.email} 1` })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('heading', { name: offer.title })).getByRole('link'));
+    expect(await screen.findByRole('button', { pressed: true })).toHaveClass('offer__bookmark-button--active');
+    await user.click(screen.getByRole('link', { name: `${account.email} 1` }));
+    expect(within(screen.getByRole('article')).getByRole('heading')).toHaveTextContent(offer.title);
+    await user.click(within(screen.getByRole('article')).getByRole('button', { pressed: true }));
+    expect(screen.getByText('Nothing yet saved.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: `${account.email} 0` })).toBeInTheDocument();
+    expect(server.history.post.map(({ url }) => url)).toEqual([`/favorite/${offer.id}/1`, `/favorite/${offer.id}/0`]);
+    server.history.post.forEach(({ headers }) => expect(headers?.['X-Token']).toBe(account.token));
+  });
+
+  it('keeps the bookmark and count on a failed change and allows retry from the offer page', async () => {
+    const offer = amsterdamOffers[1];
+    window.history.replaceState(null, '', `/offer/${offer.id}`);
+    const path = `/favorite/${offer.id}/0`;
+    server.onGet('/favorite').reply(200, [offer]);
+    server.onPost(path).networkErrorOnce();
+    server.onPost(path).reply(200, { ...getDetails(offer), isFavorite: false });
+    await renderLoadedApp({ isAuthorized: true });
+
+    const button = await screen.findByRole('button', { name: 'In bookmarks', pressed: true });
+    await userEvent.click(button);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not update bookmarks');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: `${account.email} 1` })).toBeInTheDocument();
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('link', { name: `${account.email} 0` })).toBeInTheDocument();
+  });
+
   it('shows 404 for an unknown nested address and lets the visitor return home', async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', '/unknown/nested');
@@ -451,6 +505,43 @@ describe('Application routing', () => {
     expect(screen.getByText('2 places to stay in Paris')).toBeInTheDocument();
   });
 
+  it('waits for the server when saving a nearby offer and ignores repeated clicks during the request', async () => {
+    const [current, nearby] = parisOffers;
+    window.history.replaceState(null, '', `/offer/${current.id}`);
+    let finishRequest: () => void = () => undefined;
+    const response = new Promise<void>((resolve) => {
+      finishRequest = resolve;
+    });
+    server.onPost(`/favorite/${nearby.id}/1`).reply(async () => {
+      await response;
+      return [201, { ...nearby, isFavorite: true }];
+    });
+    await renderLoadedApp({ isAuthorized: true });
+
+    const button = within(await screen.findByRole('article')).getByRole('button', { pressed: false });
+    await userEvent.dblClick(button);
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('link', { name: `${account.email} 3` })).toBeInTheDocument();
+    expect(server.history.post).toHaveLength(1);
+    await act(async () => {
+      finishRequest();
+      await response;
+    });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: `${account.email} 4` })).toBeInTheDocument();
+  });
+
+  it('opens login when the server rejects an expired session during a bookmark change', async () => {
+    server.onPost(`/favorite/${parisOffers[0].id}/1`).reply(401);
+    await renderLoadedApp({ isAuthorized: true });
+    await userEvent.click(within(screen.getAllByRole('article')[0]).getByRole('button'));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(getToken()).toBeNull();
+    expect(window.location.pathname).toBe('/login');
+  });
+
   it('allows an authorized visitor to see private content', async () => {
     const favoriteOffers = offers.filter((offer) => offer.isFavorite);
 
@@ -459,6 +550,7 @@ describe('Application routing', () => {
 
     expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(favoriteOffers.length);
+    expect(server.history.get.map(({ url }) => url)).toEqual(['/login', '/favorite']);
     expect(screen.queryByRole('heading', { name: offers[0].title })).not.toBeInTheDocument();
     favoriteOffers.forEach((offer) => {
       expect(screen.getByRole('heading', { name: offer.title })).toBeInTheDocument();
@@ -468,7 +560,7 @@ describe('Application routing', () => {
 
   it('shows the empty favorites page when there are no saved offers', async () => {
     window.history.replaceState(null, '', '/favorites');
-    server.onGet('/offers').reply(200, parisOffers);
+    server.onGet('/favorite').reply(200, []);
     await renderLoadedApp({ isAuthorized: true });
 
     expect(screen.getByText('Nothing yet saved.')).toBeInTheDocument();
