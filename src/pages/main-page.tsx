@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { cities, type City } from '../cities';
 import CityList from '../components/city-list';
+import EmptyCityOffers from '../components/empty-city-offers';
 import Header from '../components/header';
 import Map from '../components/map';
 import OffersList from '../components/offers-list';
@@ -10,7 +11,6 @@ import { SortType, sortOffers } from '../sorting';
 import { changeCity } from '../store/action';
 import { selectCity, selectCityOffers } from '../store/selectors';
 import type { Offer } from '../types/offer';
-import MainEmptyPage from './main-empty-page';
 
 function MainPage() {
   const city = useSelector(selectCity);
@@ -32,7 +32,7 @@ function MainPage() {
         <h1 className='visually-hidden'>Cities</h1>
         <CityList cities={cities} selectedCity={city} onCityChange={handleCityChange} />
         <div className='cities'>
-          {isEmpty ? <MainEmptyPage city={city} /> : (
+          {isEmpty ? <EmptyCityOffers city={city} /> : (
             <div className='cities__places-container container'>
               <section className='cities__places places'>
                 <h2 className='places__found'>{cityOffers.length} {cityOffers.length === 1 ? 'place' : 'places'} to stay in {city}</h2>

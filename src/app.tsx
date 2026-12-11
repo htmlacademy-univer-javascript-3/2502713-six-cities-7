@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
 import OffersLoader from './components/offers-loader';
@@ -10,7 +11,8 @@ import NotFoundPage from './pages/not-found-page';
 import OfferPage from './pages/offer-page';
 import type { AppDispatch } from './store';
 import { checkAuthorization } from './store/api-actions';
-import { selectAuthorizationStatus } from './store/selectors';
+import { fetchFavorites } from './store/favorites-actions';
+import { selectAuthorizationStatus, selectUser } from './store/selectors';
 
 function SessionRoutes() {
   const status = useSelector(selectAuthorizationStatus);
@@ -30,13 +32,21 @@ function SessionRoutes() {
 }
 
 function App() {
+  const dispatch = useDispatch<AppDispatch>();
+  const user = useSelector(selectUser);
+  useEffect(() => {
+    if (user) {
+      void dispatch(fetchFavorites());
+    }
+  }, [dispatch, user]);
+
   return (
     <BrowserRouter>
       <Routes>
         <Route path='/' element={<OffersLoader><MainPage /></OffersLoader>} />
         <Route element={<SessionRoutes />}>
           <Route path='/login' element={<LoginPage />} />
-          <Route path='/favorites' element={<PrivateRoute><OffersLoader><FavoritesPage /></OffersLoader></PrivateRoute>} />
+          <Route path='/favorites' element={<PrivateRoute><FavoritesPage /></PrivateRoute>} />
         </Route>
         <Route path='/offer/:id' element={<OfferPage />} />
         <Route path='*' element={<NotFoundPage />} />

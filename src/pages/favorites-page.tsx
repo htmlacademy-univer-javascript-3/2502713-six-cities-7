@@ -2,13 +2,29 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import Header from '../components/header';
 import OffersList from '../components/offers-list';
+import Spinner from '../components/spinner';
+import type { AppDispatch } from '../store';
 import { changeCity } from '../store/action';
-import { selectFavoritesByCity } from '../store/selectors';
+import { fetchFavorites } from '../store/favorites-actions';
+import { selectFavoritesByCity, selectFavoritesStatus } from '../store/selectors';
 
 function FavoritesPage() {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
+  const status = useSelector(selectFavoritesStatus);
   const groups = useSelector(selectFavoritesByCity);
   const isEmpty = groups.length === 0;
+
+  if (status === 'error') {
+    return (
+      <main className='container'>
+        <p role='alert'>Could not load saved offers.</p>
+        <button type='button' onClick={() => void dispatch(fetchFavorites())}>Try again</button>
+      </main>
+    );
+  }
+  if (status !== 'ready') {
+    return <Spinner label='Loading saved offers…' />;
+  }
 
   return (
     <div className={`page${isEmpty ? ' page--favorites-empty' : ''}`}>
