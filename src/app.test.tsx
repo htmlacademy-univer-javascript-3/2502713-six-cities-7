@@ -9,6 +9,7 @@ import { createAPI } from './services/api';
 import { getToken, saveToken } from './services/token';
 import { createAppStore } from './store';
 import { checkAuthorization, fetchOffers } from './store/api-actions';
+import { selectAuthorizationStatus } from './store/selectors';
 import type { Offer, OfferDetails, Review } from './types/offer';
 
 function makeOffer(id: string, city: City, price: number, rating: number, isFavorite = false): Offer {
@@ -249,7 +250,7 @@ describe('Application routing', () => {
     const profile = await screen.findByRole('link', { name: 'traveler@example.com 3' });
     expect(window.location.pathname).toBe('/');
     expect(getToken()).toBe(account.token);
-    expect(store.getState().authorizationStatus).toBe('authorized');
+    expect(selectAuthorizationStatus(store.getState())).toBe('authorized');
     await user.click(profile);
     expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -258,7 +259,7 @@ describe('Application routing', () => {
     expect(window.location.pathname).toBe('/login');
     expect(server.history.delete[0].headers?.['X-Token']).toBe(account.token);
     expect(getToken()).toBeNull();
-    expect(store.getState().authorizationStatus).toBe('guest');
+    expect(selectAuthorizationStatus(store.getState())).toBe('guest');
   });
 
   it('rejects a blank password locally and lets the visitor correct a rejected login', async () => {

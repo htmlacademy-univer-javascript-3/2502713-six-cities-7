@@ -4,7 +4,7 @@ import type { AxiosInstance } from 'axios';
 import { dropToken, saveToken } from '../services/token';
 import type { AuthCredentials, AuthInfo } from '../types/auth';
 import type { Offer, OfferDetails, OfferPageData, Review, ReviewDraft } from '../types/offer';
-import type { State } from './reducer';
+import type { CatalogState } from './catalog-reducer';
 import { setAuthorization } from './action';
 
 function acceptSession({ token, ...user }: AuthInfo) {
@@ -28,13 +28,13 @@ export const checkAuthorization = createAsyncThunk<void, void, { extra: AxiosIns
   }
 );
 
-export const fetchOffers = createAsyncThunk<Offer[], void, { extra: AxiosInstance; state: State }>(
+export const fetchOffers = createAsyncThunk<Offer[], void, { extra: AxiosInstance; state: { catalog: CatalogState } }>(
   'offers/fetch',
   async (_, { extra: api, signal }) => {
     const { data } = await api.get<Offer[]>('/offers', { signal });
     return data;
   },
-  { condition: (_, { getState }) => getState().offersStatus !== 'loading' }
+  { condition: (_, { getState }) => getState().catalog.status !== 'loading' }
 );
 
 export const login = createAsyncThunk<void, AuthCredentials, { extra: AxiosInstance; rejectValue: string }>(

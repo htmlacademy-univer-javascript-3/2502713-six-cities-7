@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { City } from '../cities';
 
 type CityListProps = {
@@ -29,4 +30,5 @@ function CityList({ cities, selectedCity, onCityChange }: CityListProps) {
   );
 }
 
-export default CityList;
+const MemoizedCityList = memo(CityList);
+export default MemoizedCityList;

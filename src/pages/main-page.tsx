@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { cities } from '../cities';
+import { cities, type City } from '../cities';
 import CityList from '../components/city-list';
 import Header from '../components/header';
 import Map from '../components/map';
@@ -8,33 +8,29 @@ import OffersList from '../components/offers-list';
 import SortingOptions from '../components/sorting-options';
 import { SortType, sortOffers } from '../sorting';
 import { changeCity } from '../store/action';
-import { selectCity, selectCityOffers, selectFavoriteOffers } from '../store/selectors';
+import { selectCity, selectCityOffers } from '../store/selectors';
 import type { Offer } from '../types/offer';
 import MainEmptyPage from './main-empty-page';
 
 function MainPage() {
   const city = useSelector(selectCity);
   const cityOffers = useSelector(selectCityOffers);
-  const favorites = useSelector(selectFavoriteOffers);
   const dispatch = useDispatch();
   const [sortType, setSortType] = useState(SortType.Popular);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
   const sortedOffers = useMemo(() => sortOffers(cityOffers, sortType), [cityOffers, sortType]);
   const isEmpty = cityOffers.length === 0;
+  const handleCityChange = useCallback((nextCity: City) => {
+    setActiveOfferId(null);
+    dispatch(changeCity(nextCity));
+  }, [dispatch]);
 
   return (
     <div className='page page--gray page--main'>
-      <Header favoritesCount={favorites.length} />
+      <Header />
       <main className={`page__main page__main--index${isEmpty ? ' page__main--index-empty' : ''}`}>
         <h1 className='visually-hidden'>Cities</h1>
-        <CityList
-          cities={cities}
-          selectedCity={city}
-          onCityChange={(nextCity) => {
-            setActiveOfferId(null);
-            dispatch(changeCity(nextCity));
-          }}
-        />
+        <CityList cities={cities} selectedCity={city} onCityChange={handleCityChange} />
         <div className='cities'>
           {isEmpty ? <MainEmptyPage city={city} /> : (
             <div className='cities__places-container container'>
