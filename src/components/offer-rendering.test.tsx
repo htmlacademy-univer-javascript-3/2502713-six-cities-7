@@ -11,6 +11,7 @@ import Header from './header';
 import OfferCard from './offer-card';
 import OfferContent from './offer-content';
 import OffersList from './offers-list';
+import PageStatus from './page-status';
 
 afterEach(cleanup);
 
@@ -27,18 +28,26 @@ function createSignedInStore() {
 }
 
 describe('Header and bookmarks', () => {
+  it('keeps the profile and navigation available while displaying an error', () => {
+    renderWithStore(<PageStatus><p role='alert'>Could not load this offer.</p></PageStatus>, createSignedInStore());
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByRole('link', { name: `${profile.email} 1` })).toHaveAttribute('href', '/favorites');
+    expect(header.getByRole('button', { name: 'Log Out' })).toBeEnabled();
+    expect(within(screen.getByRole('main')).getByRole('alert')).toHaveTextContent('Could not load this offer.');
+  });
+
   it('shows a login link for guests', () => {
     const store = createAppStore();
     store.dispatch(setAuthorization(null));
     renderWithStore(<Header />, store);
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log Out' })).not.toBeInTheDocument();
   });
 
   it('links the profile and favorite count to the saved list', () => {
     renderWithStore(<Header />, createSignedInStore());
     expect(screen.getByRole('link', { name: `${profile.email} 1` })).toHaveAttribute('href', '/favorites');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Log Out' })).toBeEnabled();
   });
 
   it('renders a disabled active bookmark during removal', () => {
@@ -51,6 +60,30 @@ describe('Header and bookmarks', () => {
 });
 
 describe('Offer components', () => {
+  it('limits the gallery to the first six photos and shows a single guest and bedroom', () => {
+    const images = Array.from({ length: 8 }, (_, index) => `/img/photo-${index}.jpg`);
+    const offer = { ...getDetails(offers[0]), images, maxAdults: 1, rating: 4.5 };
+    renderWithStore(<OfferContent offer={offer} reviews={[]} canReview={false} />);
+    const photos = screen.getAllByRole('img', { name: offer.title });
+    expect(photos.map((photo) => photo.getAttribute('src'))).toEqual(images.slice(0, 6));
+    expect(screen.getByText('Max 1 adult')).toBeInTheDocument();
+    expect(screen.getByText('1 Bedroom')).toBeInTheDocument();
+    expect(screen.getByText('4.5')).toBeInTheDocument();
+    expect(screen.getByText('Rating 5 out of 5').parentElement).toHaveClass('offer__stars');
+    expect(screen.getByText('Pro')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Host avatar' }).parentElement).toHaveClass('offer__avatar-wrapper--pro');
+  });
+
+  it('uses plural occupancy labels and omits the badge for a regular host', () => {
+    const details = getDetails(offers[0]);
+    const offer = { ...details, bedrooms: 2, maxAdults: 3, host: { ...details.host, isPro: false } };
+    renderWithStore(<OfferContent offer={offer} reviews={[]} canReview={false} />);
+    expect(screen.getByText('Max 3 adults')).toBeInTheDocument();
+    expect(screen.getByText('2 Bedrooms')).toBeInTheDocument();
+    expect(screen.queryByText('Pro')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Host avatar' }).parentElement).not.toHaveClass('offer__avatar-wrapper--pro');
+  });
+
   it('reports the hovered offer id and clears it when the pointer leaves', async () => {
     const user = userEvent.setup();
     const onActiveOfferChange = vi.fn();

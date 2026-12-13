@@ -1,10 +1,12 @@
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
-import { getDetails, offers, profile, review } from '../test-data';
+import { createAPI } from '../services/api';
+import { getDetails, offers, profile, review, stubLocalStorage } from '../test-data';
 import { setAuthorization } from './action';
-import { fetchOfferPage, fetchOffers, postReview } from './api-actions';
+import { checkAuthorization, fetchOfferPage, fetchOffers, login, logout, postReview } from './api-actions';
 import { changeFavorite, fetchFavorites } from './favorites-actions';
 import { createAppStore } from './index';
+import { selectAuthorizationStatus } from './selectors';
 
 function setup() {
   const api = axios.create();
@@ -40,6 +42,22 @@ describe('Offer requests', () => {
     server.onGet('/offers/a%2Fb/nearby').reply(200, offers.slice(1));
     const data = await store.dispatch(fetchOfferPage(offer.id)).unwrap();
     expect(data).toEqual({ offer, reviews: [review], nearbyOffers: offers.slice(1, 4) });
+  });
+
+  it('handles empty comments and nearby responses without hiding the offer', async () => {
+    const { server, store } = setup();
+    const offer = getDetails(offers[0]);
+    server.onGet('/offers/a').reply(200, offer);
+    server.onGet('/comments/a').reply(200, null);
+    server.onGet('/offers/a/nearby').reply(204);
+    expect(await store.dispatch(fetchOfferPage(offer.id)).unwrap()).toEqual({ offer, reviews: [], nearbyOffers: [] });
+  });
+
+  it('rejects empty offer details without requesting related resources', async () => {
+    const { server, store } = setup();
+    server.onGet('/offers/a').reply(204);
+    await expect(store.dispatch(fetchOfferPage('a')).unwrap()).rejects.toBe(404);
+    expect(server.history.get).toHaveLength(1);
   });
 
   it('returns the HTTP status and skips dependent requests if details are missing', async () => {
@@ -99,6 +117,20 @@ describe('Favorite requests', () => {
     expect(server.history.get).toHaveLength(2);
   });
 
+  it('can refresh the cached list and skips duplicate requests during a refresh', async () => {
+    const { server, store } = setup();
+    store.dispatch(setAuthorization(profile));
+    server.onGet('/favorite').replyOnce(200, [saved]);
+    server.onGet('/favorite').reply(200, []);
+    await store.dispatch(fetchFavorites()).unwrap();
+    const refresh = store.dispatch(fetchFavorites('refresh'));
+    const duplicate = await store.dispatch(fetchFavorites('refresh'));
+    expect(duplicate.meta).toMatchObject({ condition: true });
+    expect(await refresh.unwrap()).toEqual([]);
+    expect(store.getState().favorites.ids).toEqual([]);
+    expect(server.history.get).toHaveLength(2);
+  });
+
   it('uses the requested status, falls back to the first image and skips duplicate changes', async () => {
     const { server, store } = setup();
     store.dispatch(setAuthorization(profile));
@@ -122,5 +154,94 @@ describe('Favorite requests', () => {
     server.onPost('/favorite/a/1').reply(201, { ...offer, isFavorite: true });
     expect((await store.dispatch(changeFavorite(add))).type).toBe(changeFavorite.rejected.type);
     expect((await store.dispatch(changeFavorite(add))).type).toBe(changeFavorite.fulfilled.type);
+  });
+});
+
+describe('Session requests', () => {
+  const credentials = { email: profile.email, password: 'pass123' };
+  const account = { ...profile, token: 'test-token' };
+  const api = createAPI();
+  const server = new MockAdapter(api);
+
+  beforeEach(() => {
+    server.reset();
+    stubLocalStorage();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts in guest mode without contacting the login endpoint when there is no token', async () => {
+    const store = createAppStore(api);
+    await store.dispatch(checkAuthorization()).unwrap();
+    expect(selectAuthorizationStatus(store.getState())).toBe('guest');
+    expect(server.history.get).toHaveLength(0);
+  });
+
+  it('ignores a late 401 for a review from a previous session', async () => {
+    const store = createAppStore(api);
+    store.dispatch(setAuthorization(profile));
+    server.onPost('/comments/a').reply(401);
+    const request = store.dispatch(postReview({ offerId: 'a', draft: { rating: 4, comment: 'x'.repeat(50) } }));
+    const nextProfile = { ...profile, email: 'next@example.com' };
+    localStorage.setItem('six-cities-token', 'next-token');
+    store.dispatch(setAuthorization(nextProfile));
+    expect((await request).type).toBe(postReview.rejected.type);
+    expect(store.getState().session.user).toEqual(nextProfile);
+    expect(localStorage.getItem('six-cities-token')).toBe('next-token');
+  });
+
+  it('clears private data on an expired session when loading favorites', async () => {
+    const store = createAppStore(api);
+    store.dispatch(setAuthorization(profile));
+    localStorage.setItem('six-cities-token', account.token);
+    server.onGet('/favorite').replyOnce(200, [offers[1]]);
+    server.onGet('/favorite').reply(401);
+    await store.dispatch(fetchFavorites()).unwrap();
+    expect(store.getState().favorites.ids).toHaveLength(1);
+    await store.dispatch(fetchFavorites('refresh'));
+    expect(selectAuthorizationStatus(store.getState())).toBe('guest');
+    expect(store.getState().favorites.ids).toEqual([]);
+    expect(localStorage.getItem('six-cities-token')).toBeNull();
+  });
+
+  it('saves the login token, restores the profile and uses the token until logout', async () => {
+    server.onPost('/login', credentials).reply(200, account);
+    server.onGet('/login').reply(200, account);
+    server.onDelete('/logout').reply(204);
+    const store = createAppStore(api);
+    await store.dispatch(login(credentials)).unwrap();
+    expect(localStorage.getItem('six-cities-token')).toBe(account.token);
+    expect(store.getState().session.user).toEqual(profile);
+
+    const nextStore = createAppStore(api);
+    await nextStore.dispatch(checkAuthorization()).unwrap();
+    expect(server.history.get[0].headers?.['X-Token']).toBe(account.token);
+    expect(selectAuthorizationStatus(nextStore.getState())).toBe('authorized');
+    expect(nextStore.getState().session.user).toEqual(profile);
+    await nextStore.dispatch(logout()).unwrap();
+    expect(server.history.delete[0].headers?.['X-Token']).toBe(account.token);
+    expect(localStorage.getItem('six-cities-token')).toBeNull();
+    expect(selectAuthorizationStatus(nextStore.getState())).toBe('guest');
+    expect(nextStore.getState().session.user).toBeNull();
+  });
+
+  it('keeps the session on a network failure and clears an expired token on 401', async () => {
+    const store = createAppStore(api);
+    localStorage.setItem('six-cities-token', account.token);
+    server.onGet('/login').networkErrorOnce();
+    server.onGet('/login').reply(401);
+    expect((await store.dispatch(checkAuthorization())).type).toBe(checkAuthorization.rejected.type);
+    expect(localStorage.getItem('six-cities-token')).toBe(account.token);
+    await store.dispatch(checkAuthorization()).unwrap();
+    expect(localStorage.getItem('six-cities-token')).toBeNull();
+    expect(selectAuthorizationStatus(store.getState())).toBe('guest');
+  });
+
+  it('exposes a login validation error and leaves storage empty', async () => {
+    server.onPost('/login').reply(400, { message: 'Invalid credentials.' });
+    const store = createAppStore(api);
+    await expect(store.dispatch(login(credentials)).unwrap()).rejects.toBe('Invalid credentials.');
+    expect(localStorage.getItem('six-cities-token')).toBeNull();
+    expect(store.getState().session.requestPending).toBe(false);
   });
 });

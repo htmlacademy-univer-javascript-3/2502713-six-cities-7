@@ -1,3 +1,4 @@
+import { StatusCodes } from 'http-status-codes';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppRoute } from '../routes';
@@ -5,10 +6,16 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { changeFavorite } from '../store/favorites-actions';
 import { selectAuthorizationStatus, selectFavoritePending, selectFavoritesStatus, selectIsFavorite } from '../store/selectors';
 
-type BookmarkButtonProps = { offerId: string; variant: 'offer' | 'place-card' };
+const BOOKMARK_SIZES = {
+  offer: { width: 31, height: 33 },
+  'place-card': { width: 18, height: 19 },
+} as const;
+
+type BookmarkButtonProps = { offerId: string; variant: keyof typeof BOOKMARK_SIZES };
 
 function BookmarkButton({ offerId, variant }: BookmarkButtonProps) {
   const dispatch = useAppDispatch();
+  const { width, height } = BOOKMARK_SIZES[variant];
   const navigate = useNavigate();
   const authorization = useAppSelector(selectAuthorizationStatus);
   const status = useAppSelector(selectFavoritesStatus);
@@ -17,7 +24,7 @@ function BookmarkButton({ offerId, variant }: BookmarkButtonProps) {
   const [failed, setFailed] = useState(false);
   const disabled = authorization === 'unknown' || (authorization === 'authorized' && (status !== 'ready' || pending));
 
-  async function handleClick() {
+  async function handleBookmarkClick() {
     if (authorization !== 'authorized') {
       navigate(AppRoute.Login);
       return;
@@ -25,7 +32,7 @@ function BookmarkButton({ offerId, variant }: BookmarkButtonProps) {
     setFailed(false);
     const result = await dispatch(changeFavorite({ id: offerId, isFavorite: !saved }));
     if (changeFavorite.rejected.match(result)) {
-      if (result.payload === 401) {
+      if (result.payload === StatusCodes.UNAUTHORIZED) {
         navigate(AppRoute.Login);
       } else if (!result.meta.condition) {
         setFailed(true);
@@ -40,9 +47,9 @@ function BookmarkButton({ offerId, variant }: BookmarkButtonProps) {
         type='button'
         aria-pressed={saved}
         disabled={disabled}
-        onClick={() => void handleClick()}
+        onClick={() => void handleBookmarkClick()}
       >
-        <svg className={`${variant}__bookmark-icon`} width={variant === 'offer' ? 31 : 18} height={variant === 'offer' ? 33 : 19}>
+        <svg className={`${variant}__bookmark-icon`} width={width} height={height}>
           <use xlinkHref='#icon-bookmark' />
         </svg>
         <span className='visually-hidden'>{saved ? 'In bookmarks' : 'To bookmarks'}</span>

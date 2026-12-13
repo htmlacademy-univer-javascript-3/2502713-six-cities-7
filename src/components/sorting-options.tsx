@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { SortType } from '../sorting';
 import './sorting-options.css';
 
@@ -16,19 +16,32 @@ function SortingOptions({ value, onChange }: SortingOptionsProps) {
     toggleRef.current?.focus();
   }
 
+  function handleSortingBlur(event: FocusEvent<HTMLDivElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setIsOpen(false);
+    }
+  }
+
+  function handleSortingKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isOpen && event.key === 'Escape') {
+      closeOptions();
+    }
+  }
+
+  function handleToggleClick() {
+    setIsOpen((wasOpen) => !wasOpen);
+  }
+
+  function handleOptionClick(option: SortType) {
+    onChange(option);
+    closeOptions();
+  }
+
   return (
     <div
       className='places__sorting'
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setIsOpen(false);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (isOpen && event.key === 'Escape') {
-          closeOptions();
-        }
-      }}
+      onBlur={handleSortingBlur}
+      onKeyDown={handleSortingKeyDown}
     >
       <span className='places__sorting-caption'>Sort by</span>{' '}
       <button
@@ -37,7 +50,7 @@ function SortingOptions({ value, onChange }: SortingOptionsProps) {
         ref={toggleRef}
         aria-label={`Sort by ${value}`}
         aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={handleToggleClick}
       >
         {value}
         <svg className='places__sorting-arrow' width='7' height='4' aria-hidden='true'><use xlinkHref='#icon-arrow-select' /></svg>
@@ -50,10 +63,7 @@ function SortingOptions({ value, onChange }: SortingOptionsProps) {
                 className={`button places__option${option === value ? ' places__option--active' : ''}`}
                 type='button'
                 aria-pressed={option === value}
-                onClick={() => {
-                  onChange(option);
-                  closeOptions();
-                }}
+                onClick={() => handleOptionClick(option)}
               >
                 {option}
               </button>

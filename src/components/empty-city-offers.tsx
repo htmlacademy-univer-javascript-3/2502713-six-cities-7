@@ -1,6 +1,8 @@
 import type { City } from '../cities';
 
-function EmptyCityOffers({ city }: { city: City }) {
+type EmptyCityOffersProps = { city: City };
+
+function EmptyCityOffers({ city }: EmptyCityOffersProps) {
   return (
     <div className='cities__places-container cities__places-container--empty container'>
       <section className='cities__no-places'>

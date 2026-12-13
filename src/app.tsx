@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppRoute } from './routes';
 import { useAppDispatch, useAppSelector } from './store/hooks';
 import OffersLoader from './components/offers-loader';
+import PageStatus from './components/page-status';
 import PrivateRoute from './components/private-route';
 import Spinner from './components/spinner';
 import FavoritesPage from './pages/favorites-page';
@@ -17,15 +18,20 @@ import { selectAuthorizationStatus, selectUser } from './store/selectors';
 function SessionRoutes() {
   const status = useAppSelector(selectAuthorizationStatus);
   const dispatch = useAppDispatch();
+
+  function handleRetryClick() {
+    void dispatch(checkAuthorization());
+  }
+
   if (status === 'unknown') {
-    return <Spinner label='Checking sign-in status…' />;
+    return <PageStatus><Spinner label='Checking sign-in status…' /></PageStatus>;
   }
   if (status === 'error') {
     return (
-      <main className='container'>
+      <PageStatus>
         <p role='alert'>Could not check your sign-in status.</p>
-        <button type='button' onClick={() => void dispatch(checkAuthorization())}>Try again</button>
-      </main>
+        <button type='button' onClick={handleRetryClick}>Try again</button>
+      </PageStatus>
     );
   }
   return <Outlet />;
@@ -49,7 +55,8 @@ function App() {
           <Route path={AppRoute.Favorites} element={<PrivateRoute><FavoritesPage /></PrivateRoute>} />
         </Route>
         <Route path={AppRoute.Offer} element={<OfferPage />} />
-        <Route path={AppRoute.CatchAll} element={<NotFoundPage />} />
+        <Route path={AppRoute.NotFound} element={<NotFoundPage />} />
+        <Route path={AppRoute.CatchAll} element={<Navigate to={AppRoute.NotFound} replace />} />
       </Routes>
     </BrowserRouter>
   );

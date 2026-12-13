@@ -45,6 +45,19 @@ describe('Comment form', () => {
     expect(submit).toBeDisabled();
   });
 
+  it('prevents entering more than 300 characters and accepts the full 300', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<CommentForm onSubmit={onSubmit} />);
+    await user.click(screen.getByRole('radio', { name: 'good' }));
+    const comment = screen.getByRole('textbox', { name: 'Your review' });
+    await user.click(comment);
+    await user.paste('x'.repeat(301));
+    expect(comment).toHaveValue('x'.repeat(300));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onSubmit).toHaveBeenCalledWith({ rating: 4, comment: 'x'.repeat(300) });
+  });
+
   it('keeps the draft and allows retrying after a failed submission', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(undefined);

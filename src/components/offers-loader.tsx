@@ -2,9 +2,12 @@ import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchOffers } from '../store/api-actions';
 import { selectOffersStatus } from '../store/selectors';
+import PageStatus from './page-status';
 import Spinner from './spinner';
 
-function OffersLoader({ children }: { children: JSX.Element }) {
+type OffersLoaderProps = { children: JSX.Element };
+
+function OffersLoader({ children }: OffersLoaderProps) {
   const status = useAppSelector(selectOffersStatus);
   const dispatch = useAppDispatch();
 
@@ -20,14 +23,14 @@ function OffersLoader({ children }: { children: JSX.Element }) {
 
   if (status === 'error') {
     return (
-      <main className='container'>
+      <PageStatus>
         <p role='alert'>Could not load rental offers.</p>
         <button type='button' onClick={handleRetryClick}>Try again</button>
-      </main>
+      </PageStatus>
     );
   }
 
-  return status === 'ready' ? children : <Spinner />;
+  return status === 'ready' ? children : <PageStatus><Spinner /></PageStatus>;
 }
 
 export default OffersLoader;

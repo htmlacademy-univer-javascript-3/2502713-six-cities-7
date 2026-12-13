@@ -1,5 +1,5 @@
 import { offers, profile } from '../test-data';
-import { changeCity, setAuthorization } from './action';
+import { changeCity, expireSession, setAuthorization } from './action';
 import { checkAuthorization, fetchOffers, login, logout } from './api-actions';
 import { catalogReducer } from './catalog-reducer';
 import { reducer } from './reducer';
@@ -12,7 +12,7 @@ describe('Root reducer', () => {
   it('initializes every domain and preserves the state for unknown actions', () => {
     const initial = reducer(undefined, unknown);
     expect(initial).toEqual({
-      session: { status: 'unknown', user: null, requestPending: false },
+      session: { checkStatus: 'unknown', user: null, requestPending: false },
       catalog: { city: 'Paris', offers: [], status: 'idle', requestId: null },
       favorites: { ids: [], entities: {}, status: 'idle', requestId: null, pending: {} },
       offerPage: null,
@@ -27,16 +27,23 @@ describe('Root reducer', () => {
 describe('Session reducer', () => {
   it('marks a failed check and resets its status on retry', () => {
     const failed = sessionReducer(undefined, checkAuthorization.rejected(null, 'check'));
-    expect(failed.status).toBe('error');
-    expect(sessionReducer(failed, checkAuthorization.pending('retry')).status).toBe('unknown');
+    expect(failed.checkStatus).toBe('error');
+    expect(sessionReducer(failed, checkAuthorization.pending('retry')).checkStatus).toBe('unknown');
   });
 
   it('stores the signed-in profile and clears it for guests', () => {
     const signedIn = sessionReducer(undefined, setAuthorization(profile));
-    expect(signedIn).toEqual({ user: profile, status: 'authorized', requestPending: false });
+    expect(signedIn).toEqual({ user: profile, checkStatus: 'ready', requestPending: false });
     expect(sessionReducer(signedIn, setAuthorization(null))).toEqual({
-      user: null, status: 'guest', requestPending: false,
+      user: null, checkStatus: 'ready', requestPending: false,
     });
+  });
+
+  it('clears the expired profile and dismisses the notice after signing in', () => {
+    const active = sessionReducer(undefined, setAuthorization(profile));
+    const expired = sessionReducer(active, expireSession());
+    expect(expired).toEqual({ checkStatus: 'expired', requestPending: false, user: null });
+    expect(sessionReducer(expired, setAuthorization(profile))).toEqual(active);
   });
 
   it.each([

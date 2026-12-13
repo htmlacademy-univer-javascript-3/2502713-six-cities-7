@@ -19,7 +19,7 @@ type Location = {
   zoom: number;
 };
 
-export const offerTypeLabels = {
+export const OFFER_TYPE_LABELS = {
   apartment: 'Apartment',
   room: 'Room',
   house: 'House',
@@ -29,7 +29,7 @@ export const offerTypeLabels = {
 export type Offer = {
   id: string;
   title: string;
-  type: keyof typeof offerTypeLabels;
+  type: keyof typeof OFFER_TYPE_LABELS;
   price: number;
   previewImage: string;
   isPremium: boolean;

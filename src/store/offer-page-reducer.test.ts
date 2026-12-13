@@ -12,7 +12,7 @@ describe('Offer page reducer', () => {
     expect(loading).toEqual({ id: offer.id, status: 'loading', requestId: 'current' });
     expect(offerPageReducer(loading, fetchOfferPage.fulfilled(data, 'old', offer.id))).toBe(loading);
     expect(offerPageReducer(loading, fetchOfferPage.rejected(null, 'old', offer.id))).toBe(loading);
-    expect(ready).toEqual({ id: offer.id, status: 'ready', data });
+    expect(ready).toEqual({ status: 'ready', data });
   });
 
   it.each([[404, 'not-found'], [500, 'error']] as const)('handles HTTP %i', (code, status) => {

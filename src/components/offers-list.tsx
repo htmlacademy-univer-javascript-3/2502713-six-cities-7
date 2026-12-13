@@ -8,7 +8,7 @@ type OffersListProps = {
   onActiveOfferChange?: (offerId: Offer['id'] | null) => void;
 };
 
-const listClassNames = {
+const LIST_CLASS_NAMES = {
   cities: 'cities__places-list places__list tabs__content',
   favorites: 'favorites__places',
   'near-places': 'near-places__list places__list',
@@ -16,7 +16,7 @@ const listClassNames = {
 
 function OffersList({ offers, variant = 'cities', onActiveOfferChange }: OffersListProps) {
   return (
-    <div className={listClassNames[variant]}>
+    <div className={LIST_CLASS_NAMES[variant]}>
       {offers.map((offer) => (
         <OfferCard
           key={offer.id}

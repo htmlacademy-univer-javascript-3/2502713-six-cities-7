@@ -1,6 +1,8 @@
 import './spinner.css';
 
-function Spinner({ label = 'Loading offers…' }: { label?: string }) {
+type SpinnerProps = { label?: string };
+
+function Spinner({ label = 'Loading offers…' }: SpinnerProps) {
   return (
     <div className='spinner' role='status'>
       <span className='spinner__ring' aria-hidden='true' />

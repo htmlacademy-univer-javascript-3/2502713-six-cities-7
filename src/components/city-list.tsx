@@ -8,6 +8,10 @@ type CityListProps = {
 };
 
 function CityList({ cities, selectedCity, onCityChange }: CityListProps) {
+  function handleCityClick(city: City) {
+    onCityChange(city);
+  }
+
   return (
     <div className='tabs'>
       <section className='locations container' aria-label='Cities'>
@@ -18,7 +22,7 @@ function CityList({ cities, selectedCity, onCityChange }: CityListProps) {
                 className={`button locations__item-link tabs__item${city === selectedCity ? ' tabs__item--active' : ''}`}
                 type='button'
                 aria-pressed={city === selectedCity}
-                onClick={() => onCityChange(city)}
+                onClick={() => handleCityClick(city)}
               >
                 <span>{city}</span>
               </button>
