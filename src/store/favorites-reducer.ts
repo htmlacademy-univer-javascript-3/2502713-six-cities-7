@@ -1,6 +1,6 @@
 import { createEntityAdapter, createReducer, type EntityState } from '@reduxjs/toolkit';
 import type { Offer } from '../types/offer';
-import { setAuthorization } from './action';
+import { expireSession, setAuthorization } from './action';
 import { changeFavorite, fetchFavorites } from './favorites-actions';
 
 export type FavoritesState = EntityState<Offer> & {
@@ -10,11 +10,12 @@ export type FavoritesState = EntityState<Offer> & {
 };
 
 export const favoritesAdapter = createEntityAdapter<Offer>();
-const initialState: FavoritesState = favoritesAdapter.getInitialState({ status: 'idle', requestId: null, pending: {} });
+const INITIAL_STATE: FavoritesState = favoritesAdapter.getInitialState({ status: 'idle', requestId: null, pending: {} });
 
-export const favoritesReducer = createReducer(initialState, (builder) => {
+export const favoritesReducer = createReducer(INITIAL_STATE, (builder) => {
   builder
-    .addCase(setAuthorization, () => initialState)
+    .addCase(setAuthorization, () => INITIAL_STATE)
+    .addCase(expireSession, () => INITIAL_STATE)
     .addCase(fetchFavorites.pending, (state, { meta }) => {
       state.status = 'loading';
       state.requestId = meta.requestId;

@@ -4,6 +4,7 @@ import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { StrictMode } from 'react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { createAppStore } from '../store';
 import { fetchOffers } from '../store/api-actions';
 import { offers } from '../test-data';
@@ -16,7 +17,9 @@ function setup() {
   const loader = (
     <StrictMode>
       <Provider store={store}>
-        <OffersLoader><h1>Catalog</h1></OffersLoader>
+        <MemoryRouter>
+          <OffersLoader><h1>Catalog</h1></OffersLoader>
+        </MemoryRouter>
       </Provider>
     </StrictMode>
   );
@@ -32,6 +35,7 @@ describe('OffersLoader', () => {
     server.onGet('/offers').reply(200, offers);
     render(loader);
     expect(screen.getByRole('status')).toHaveTextContent('Loading offers');
+    expect(screen.getByRole('link', { name: '6 cities logo' })).toHaveAttribute('href', '/');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load rental offers');
     expect(screen.queryByText('Catalog')).not.toBeInTheDocument();
     expect(server.history.get).toHaveLength(1);

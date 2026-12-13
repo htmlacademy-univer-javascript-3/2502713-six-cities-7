@@ -1,8 +1,14 @@
 import { memo } from 'react';
 import { generatePath, Link } from 'react-router-dom';
 import { AppRoute } from '../routes';
-import { offerTypeLabels, type Offer } from '../types/offer';
+import { OFFER_TYPE_LABELS, type Offer } from '../types/offer';
 import BookmarkButton from './bookmark-button';
+import RatingStars from './rating-stars';
+
+const CardImageSize = {
+  Standard: { width: 260, height: 200 },
+  Compact: { width: 150, height: 110 },
+} as const;
 
 export type OfferCardVariant = 'cities' | 'favorites' | 'near-places';
 
@@ -15,17 +21,26 @@ type OfferCardProps = {
 function OfferCard({ offer, variant = 'cities', onActiveOfferChange }: OfferCardProps) {
   const isFavoriteCard = variant === 'favorites';
   const offerPath = generatePath(AppRoute.Offer, { id: offer.id });
+  const imageSize = isFavoriteCard ? CardImageSize.Compact : CardImageSize.Standard;
+
+  function handleCardMouseEnter() {
+    onActiveOfferChange?.(offer.id);
+  }
+
+  function handleCardMouseLeave() {
+    onActiveOfferChange?.(null);
+  }
 
   return (
     <article
       className={`${variant}__card place-card`}
-      onMouseEnter={onActiveOfferChange && (() => onActiveOfferChange(offer.id))}
-      onMouseLeave={onActiveOfferChange && (() => onActiveOfferChange(null))}
+      onMouseEnter={onActiveOfferChange && handleCardMouseEnter}
+      onMouseLeave={onActiveOfferChange && handleCardMouseLeave}
     >
       {offer.isPremium && <div className='place-card__mark'><span>Premium</span></div>}
       <div className={`${variant}__image-wrapper place-card__image-wrapper`}>
         <Link to={offerPath}>
-          <img className='place-card__image' src={offer.previewImage} width={isFavoriteCard ? 150 : 260} height={isFavoriteCard ? 110 : 200} alt={offer.title} />
+          <img className='place-card__image' src={offer.previewImage} width={imageSize.width} height={imageSize.height} alt={offer.title} />
         </Link>
       </div>
       <div className={`${isFavoriteCard ? 'favorites__card-info ' : ''}place-card__info`}>
@@ -37,13 +52,10 @@ function OfferCard({ offer, variant = 'cities', onActiveOfferChange }: OfferCard
           <BookmarkButton offerId={offer.id} variant='place-card' />
         </div>
         <div className='place-card__rating rating'>
-          <div className='place-card__stars rating__stars'>
-            <span style={{ width: `${Math.round(offer.rating) * 20}%` }} />
-            <span className='visually-hidden'>Rating</span>
-          </div>
+          <RatingStars rating={offer.rating} variant='place-card' />
         </div>
         <h2 className='place-card__name'><Link to={offerPath}>{offer.title}</Link></h2>
-        <p className='place-card__type'>{offerTypeLabels[offer.type]}</p>
+        <p className='place-card__type'>{OFFER_TYPE_LABELS[offer.type]}</p>
       </div>
     </article>
   );

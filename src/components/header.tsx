@@ -1,21 +1,27 @@
 import { memo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink, useMatch } from 'react-router-dom';
 import { AppRoute } from '../routes';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { logout } from '../store/api-actions';
 import { fetchFavorites } from '../store/favorites-actions';
-import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectFavoritesStatus, selectUser } from '../store/selectors';
+import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectFavoritesStatus, selectSessionExpired, selectUser } from '../store/selectors';
 
 function Header() {
   const dispatch = useAppDispatch();
   const user = useAppSelector(selectUser);
+  const isSessionExpired = useAppSelector(selectSessionExpired);
   const status = useAppSelector(selectAuthorizationStatus);
   const pending = useAppSelector(selectAuthRequestPending);
   const favoritesCount = useAppSelector(selectFavoritesCount);
   const favoritesStatus = useAppSelector(selectFavoritesStatus);
+  const isFavoritesPage = useMatch(AppRoute.Favorites);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
-  async function handleSignOut() {
+  function handleRetryClick() {
+    void dispatch(fetchFavorites());
+  }
+
+  async function handleLogoutClick() {
     setLogoutFailed(false);
     const result = await dispatch(logout());
     setLogoutFailed(logout.rejected.match(result));
@@ -26,9 +32,13 @@ function Header() {
       <div className='container'>
         <div className='header__wrapper'>
           <div className='header__left'>
-            <Link className='header__logo-link' to={AppRoute.Main}>
+            <NavLink
+              to={AppRoute.Main}
+              end
+              className={({ isActive }) => `header__logo-link${isActive ? ' header__logo-link--active' : ''}`}
+            >
               <img className='header__logo' src='/img/logo.svg' alt='6 cities logo' width='81' height='41' />
-            </Link>
+            </NavLink>
           </div>
           <nav className='header__nav'>
             <ul className='header__nav-list'>
@@ -42,13 +52,13 @@ function Header() {
                       <span className='header__user-name user__name'>{user.email}</span>
                       {favoritesCount !== undefined && <span className='header__favorite-count'>{favoritesCount}</span>}
                     </Link>
-                    {favoritesStatus === 'error' && (
-                      <button type='button' onClick={() => void dispatch(fetchFavorites())}>Retry loading bookmarks</button>
+                    {favoritesStatus === 'error' && !isFavoritesPage && (
+                      <button type='button' onClick={handleRetryClick}>Retry loading bookmarks</button>
                     )}
                   </li>
                   <li className='header__nav-item'>
-                    <button className='header__nav-link button' type='button' onClick={() => void handleSignOut()} disabled={pending}>
-                      <span className='header__signout'>Sign out</span>
+                    <button className='header__nav-link button' type='button' onClick={() => void handleLogoutClick()} disabled={pending}>
+                      <span className='header__signout'>Log Out</span>
                     </button>
                     {logoutFailed && <span role='alert'>Could not sign out. Try again.</span>}
                   </li>
@@ -56,6 +66,7 @@ function Header() {
               )}
               {(status === 'guest' || status === 'error') && (
                 <li className='header__nav-item user'>
+                  {isSessionExpired && <span role='alert'>Your session has expired. Please sign in again.</span>}
                   <Link className='header__nav-link header__nav-link--profile' to={AppRoute.Login}>
                     <div className='header__avatar-wrapper user__avatar-wrapper' />
                     <span className='header__login'>Sign in</span>

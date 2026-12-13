@@ -1,24 +1,29 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { CITIES } from '../cities';
+import Header from '../components/header';
 import { AppRoute } from '../routes';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { changeCity } from '../store/action';
 import { login } from '../store/api-actions';
 import { selectAuthorizationStatus, selectAuthRequestPending } from '../store/selectors';
 
+const PasswordPattern = { Letter: /\p{L}/u, Digit: /\d/ } as const;
+
 function LoginPage() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectAuthorizationStatus);
   const pending = useAppSelector(selectAuthRequestPending);
   const [error, setError] = useState('');
+  const [city] = useState(() => CITIES[Math.floor(Math.random() * CITIES.length)]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const email = String(data.get('email')).trim();
     const password = String(data.get('password'));
-    if (!password.trim()) {
-      setError('Enter a password with at least one non-space character.');
+    if (!PasswordPattern.Letter.test(password) || !PasswordPattern.Digit.test(password)) {
+      setError('Password must contain at least one letter and one digit.');
       return;
     }
     setError('');
@@ -28,30 +33,24 @@ function LoginPage() {
     }
   }
 
+  function handleCityLinkClick() {
+    dispatch(changeCity(city));
+  }
+
   if (status === 'authorized') {
     return <Navigate to={AppRoute.Main} replace />;
   }
 
   return (
     <div className='page page--gray page--login'>
-      <header className='header'>
-        <div className='container'>
-          <div className='header__wrapper'>
-            <div className='header__left'>
-              <Link className='header__logo-link' to={AppRoute.Main}>
-                <img className='header__logo' src='/img/logo.svg' alt='6 cities logo' width='81' height='41' />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </header>
+      <Header />
       <main className='page__main page__main--login'>
         <div className='page__login-container container'>
           <section className='login'>
             <h1 className='login__title'>
               Sign in
             </h1>
-            <form className='login__form form' onSubmit={(event) => void handleSubmit(event)}>
+            <form className='login__form form' onSubmit={(event) => void handleFormSubmit(event)}>
               <div className='login__input-wrapper form__input-wrapper'>
                 <label className='visually-hidden' htmlFor='login-email'>
                   E-mail
@@ -72,10 +71,8 @@ function LoginPage() {
           </section>
           <section className='locations locations--login locations--current'>
             <div className='locations__item'>
-              <Link className='locations__item-link' to={AppRoute.Main} onClick={() => dispatch(changeCity('Amsterdam'))}>
-                <span>
-                  Amsterdam
-                </span>
+              <Link className='locations__item-link' to={AppRoute.Main} onClick={handleCityLinkClick}>
+                <span>{city}</span>
               </Link>
             </div>
           </section>

@@ -1,11 +1,12 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { cities } from '../cities';
+import { CITIES } from '../cities';
 import { SortType } from '../sorting';
 import { review } from '../test-data';
 import CityList from './city-list';
 import CommentForm from './comment-form';
 import EmptyCityOffers from './empty-city-offers';
+import RatingStars from './rating-stars';
 import ReviewItem from './review-item';
 import ReviewsList from './reviews-list';
 import SortingOptions from './sorting-options';
@@ -16,7 +17,7 @@ afterEach(cleanup);
 describe('Catalog components', () => {
   it('passes the chosen city to the parent once per click', async () => {
     const onCityChange = vi.fn();
-    render(<CityList cities={cities} selectedCity='Paris' onCityChange={onCityChange} />);
+    render(<CityList cities={CITIES} selectedCity='Paris' onCityChange={onCityChange} />);
     await userEvent.click(screen.getByRole('button', { name: 'Hamburg' }));
     expect(onCityChange).toHaveBeenCalledTimes(1);
     expect(onCityChange).toHaveBeenCalledWith('Hamburg');
@@ -60,9 +61,9 @@ describe('Catalog components', () => {
   });
 
   it('lists the cities in order and marks only the selected city', () => {
-    render(<CityList cities={cities} selectedCity='Hamburg' onCityChange={vi.fn()} />);
+    render(<CityList cities={CITIES} selectedCity='Hamburg' onCityChange={vi.fn()} />);
     const list = within(screen.getByRole('region', { name: 'Cities' }));
-    expect(list.getAllByRole('button').map((button) => button.textContent)).toEqual(cities);
+    expect(list.getAllByRole('button').map((button) => button.textContent)).toEqual(CITIES);
     expect(list.getByRole('button', { pressed: true })).toHaveTextContent('Hamburg');
   });
 
@@ -89,7 +90,27 @@ describe('Catalog components', () => {
   });
 });
 
+describe('Rating stars', () => {
+  it.each([
+    [1, 1, '20%'],
+    [3.1, 3, '60%'],
+    [4.49, 4, '80%'],
+    [4.5, 5, '100%'],
+  ] as const)('rounds %s to %s stars', (rating, expectedStars, width) => {
+    render(<RatingStars variant='place-card' rating={rating} />);
+    const label = screen.getByText(`Rating ${expectedStars} out of 5`);
+    expect(label.previousElementSibling).toHaveStyle({ width });
+    expect(label.parentElement).toHaveClass('place-card__stars', 'rating__stars');
+  });
+});
+
 describe('Review components', () => {
+  it('keeps the month of the server timestamp at a time zone boundary', () => {
+    render(<ReviewItem review={{ ...review, date: '2025-01-31T23:59:00Z' }} />);
+    expect(screen.getByText('January 2025')).toHaveAttribute('dateTime', '2025-01-31T23:59:00Z');
+    expect(screen.getByText('Rating 5 out of 5').parentElement).toHaveClass('reviews__stars');
+  });
+
   it('renders the author, avatar, comment and month of the review', () => {
     render(<ReviewItem review={review} />);
     expect(screen.getByText(review.user.name)).toBeInTheDocument();
@@ -98,7 +119,7 @@ describe('Review components', () => {
     expect(screen.getByText('January 2025')).toHaveAttribute('datetime', review.date);
   });
 
-  it('shows the count and preserves the supplied review order', () => {
+  it('shows the count and keeps the original order for identical dates', () => {
     const second = { ...review, id: 'second', comment: 'Excellent view.' };
     render(<ReviewsList reviews={[review, second]} />);
     expect(screen.getByRole('heading', { name: 'Reviews · 2' })).toBeInTheDocument();
@@ -106,6 +127,22 @@ describe('Review components', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent(review.comment);
     expect(items[1]).toHaveTextContent(second.comment);
+  });
+
+  it('counts all reviews and shows the ten newest in descending order without changing the source', () => {
+    const reviews = Array.from({ length: 12 }, (_, index) => ({
+      ...review,
+      id: String(index),
+      comment: `Stay ${index}`,
+      date: new Date(Date.UTC(2025, 0, index + 1)).toISOString(),
+    }));
+    const original = [...reviews];
+    render(<ReviewsList reviews={reviews} />);
+    expect(screen.getByRole('heading', { name: 'Reviews · 12' })).toBeInTheDocument();
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(10);
+    items.forEach((item, index) => expect(within(item).getByText(`Stay ${11 - index}`)).toBeInTheDocument());
+    expect(reviews).toEqual(original);
   });
 
   it('renders a zero count for an empty list', () => {

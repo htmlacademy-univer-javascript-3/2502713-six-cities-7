@@ -1,5 +1,5 @@
 import { createReducer, isAnyOf } from '@reduxjs/toolkit';
-import type { City } from '../cities';
+import { CITIES, type City } from '../cities';
 import type { Offer } from '../types/offer';
 import { changeCity } from './action';
 import { fetchOffers, login, logout } from './api-actions';
@@ -11,9 +11,9 @@ export type CatalogState = {
   requestId: string | null;
 };
 
-const initialState: CatalogState = { city: 'Paris', offers: [], status: 'idle', requestId: null };
+const INITIAL_STATE: CatalogState = { city: CITIES[0], offers: [], status: 'idle', requestId: null };
 
-export const catalogReducer = createReducer(initialState, (builder) => {
+export const catalogReducer = createReducer(INITIAL_STATE, (builder) => {
   builder
     .addCase(changeCity, (state, action) => {
       state.city = action.payload;

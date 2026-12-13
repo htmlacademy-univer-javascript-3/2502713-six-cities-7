@@ -1,13 +1,16 @@
-import { Fragment, useState, type FormEvent } from 'react';
+import { Fragment, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { ReviewDraft } from '../types/offer';
 
-const ratingOptions = [
+const ReviewLength = { Min: 50, Max: 300 } as const;
+const RATING_OPTIONS = [
   { value: 5, title: 'perfect' },
   { value: 4, title: 'good' },
   { value: 3, title: 'not bad' },
   { value: 2, title: 'badly' },
   { value: 1, title: 'terribly' },
 ];
+
+type SubmitStatus = 'idle' | 'sending' | 'error';
 
 type CommentFormProps = {
   onSubmit: (draft: ReviewDraft) => Promise<void>;
@@ -16,11 +19,19 @@ type CommentFormProps = {
 function CommentForm({ onSubmit }: CommentFormProps) {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
-  const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle');
+  const [status, setStatus] = useState<SubmitStatus>('idle');
   const isSending = status === 'sending';
-  const isValid = rating > 0 && comment.trim().length >= 50 && comment.length <= 300;
+  const isValid = rating > 0 && comment.trim().length >= ReviewLength.Min && comment.length <= ReviewLength.Max;
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleRatingChange(event: ChangeEvent<HTMLInputElement>) {
+    setRating(Number(event.target.value));
+  }
+
+  function handleCommentChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    setComment(event.target.value);
+  }
+
+  async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isValid || isSending) {
       return;
@@ -37,10 +48,10 @@ function CommentForm({ onSubmit }: CommentFormProps) {
   }
 
   return (
-    <form className='reviews__form form' onSubmit={(event) => void handleSubmit(event)}>
+    <form className='reviews__form form' onSubmit={(event) => void handleFormSubmit(event)}>
       <label className='reviews__label form__label' htmlFor='review'>Your review</label>
       <div className='reviews__rating-form form__rating'>
-        {ratingOptions.map((option) => (
+        {RATING_OPTIONS.map((option) => (
           <Fragment key={option.value}>
             <input
               className='form__rating-input visually-hidden'
@@ -50,7 +61,7 @@ function CommentForm({ onSubmit }: CommentFormProps) {
               type='radio'
               checked={rating === option.value}
               disabled={isSending}
-              onChange={() => setRating(option.value)}
+              onChange={handleRatingChange}
               aria-label={option.title}
               required
             />
@@ -66,15 +77,15 @@ function CommentForm({ onSubmit }: CommentFormProps) {
         name='review'
         placeholder='Tell how was your stay, what you like and what can be improved'
         value={comment}
-        onChange={(event) => setComment(event.target.value)}
-        minLength={50}
-        maxLength={300}
+        onChange={handleCommentChange}
+        minLength={ReviewLength.Min}
+        maxLength={ReviewLength.Max}
         disabled={isSending}
         required
       />
       <div className='reviews__button-wrapper'>
         <p className='reviews__help'>
-          To submit review please make sure to set <span className='reviews__star'>rating</span> and describe your stay with at least <b className='reviews__text-amount'>50 characters</b>.
+          To submit review please make sure to set <span className='reviews__star'>rating</span> and describe your stay with at least <b className='reviews__text-amount'>{ReviewLength.Min} characters</b>.
         </p>
         <button className='reviews__submit form__submit button' type='submit' disabled={!isValid || isSending}>
           {isSending ? 'Sending…' : 'Submit'}

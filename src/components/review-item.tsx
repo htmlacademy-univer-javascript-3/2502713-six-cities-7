@@ -1,4 +1,7 @@
-import { Review } from '../types/offer';
+import type { Review } from '../types/offer';
+import RatingStars from './rating-stars';
+
+const REVIEW_DATE_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 type ReviewItemProps = {
   review: Review;
@@ -15,14 +18,11 @@ function ReviewItem({ review }: ReviewItemProps) {
       </div>
       <div className='reviews__info'>
         <div className='reviews__rating rating'>
-          <div className='reviews__stars rating__stars'>
-            <span style={{ width: `${Math.round(review.rating) * 20}%` }} />
-            <span className='visually-hidden'>Rating</span>
-          </div>
+          <RatingStars rating={review.rating} variant='reviews' />
         </div>
         <p className='reviews__text'>{review.comment}</p>
         <time className='reviews__time' dateTime={review.date}>
-          {new Date(review.date).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+          {REVIEW_DATE_FORMAT.format(new Date(review.date))}
         </time>
       </div>
     </li>

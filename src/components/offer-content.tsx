@@ -1,10 +1,13 @@
 import { memo } from 'react';
 import { useAppDispatch } from '../store/hooks';
 import { postReview } from '../store/api-actions';
-import { offerTypeLabels, type OfferDetails, type Review, type ReviewDraft } from '../types/offer';
+import { OFFER_TYPE_LABELS, type OfferDetails, type Review, type ReviewDraft } from '../types/offer';
 import CommentForm from './comment-form';
 import BookmarkButton from './bookmark-button';
+import RatingStars from './rating-stars';
 import ReviewsList from './reviews-list';
+
+const MAX_PHOTOS = 6;
 
 type OfferContentProps = {
   offer: OfferDetails;
@@ -23,7 +26,7 @@ function OfferContent({ offer, reviews, canReview }: OfferContentProps) {
     <>
       <div className='offer__gallery-container container'>
         <div className='offer__gallery'>
-          {offer.images.map((image) => (
+          {offer.images.slice(0, MAX_PHOTOS).map((image) => (
             <div className='offer__image-wrapper' key={image}>
               <img className='offer__image' src={image} alt={offer.title} />
             </div>
@@ -38,16 +41,13 @@ function OfferContent({ offer, reviews, canReview }: OfferContentProps) {
             <BookmarkButton offerId={offer.id} variant='offer' />
           </div>
           <div className='offer__rating rating'>
-            <div className='offer__stars rating__stars'>
-              <span style={{ width: `${Math.round(offer.rating) * 20}%` }} />
-              <span className='visually-hidden'>Rating</span>
-            </div>
+            <RatingStars rating={offer.rating} variant='offer' />
             <span className='offer__rating-value rating__value'>{offer.rating}</span>
           </div>
           <ul className='offer__features'>
-            <li className='offer__feature offer__feature--entire'>{offerTypeLabels[offer.type]}</li>
+            <li className='offer__feature offer__feature--entire'>{OFFER_TYPE_LABELS[offer.type]}</li>
             <li className='offer__feature offer__feature--bedrooms'>{offer.bedrooms} {offer.bedrooms === 1 ? 'Bedroom' : 'Bedrooms'}</li>
-            <li className='offer__feature offer__feature--adults'>Max {offer.maxAdults} adults</li>
+            <li className='offer__feature offer__feature--adults'>Max {offer.maxAdults} {offer.maxAdults === 1 ? 'adult' : 'adults'}</li>
           </ul>
           <div className='offer__price'>
             <b className='offer__price-value'>€{offer.price}</b>

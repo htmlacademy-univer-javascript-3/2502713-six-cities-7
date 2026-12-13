@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { cities, type City } from '../cities';
+import { CITIES, type City } from '../cities';
 import CityList from '../components/city-list';
 import EmptyCityOffers from '../components/empty-city-offers';
 import Header from '../components/header';
@@ -30,7 +30,7 @@ function MainPage() {
       <Header />
       <main className={`page__main page__main--index${isEmpty ? ' page__main--index-empty' : ''}`}>
         <h1 className='visually-hidden'>Cities</h1>
-        <CityList cities={cities} selectedCity={city} onCityChange={handleCityChange} />
+        <CityList cities={CITIES} selectedCity={city} onCityChange={handleCityChange} />
         <div className='cities'>
           {isEmpty ? <EmptyCityOffers city={city} /> : (
             <div className='cities__places-container container'>

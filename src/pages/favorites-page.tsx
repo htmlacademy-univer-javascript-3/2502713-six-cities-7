@@ -1,29 +1,59 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { City } from '../cities';
 import { AppRoute } from '../routes';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import Header from '../components/header';
 import OffersList from '../components/offers-list';
+import PageStatus from '../components/page-status';
 import Spinner from '../components/spinner';
 import { changeCity } from '../store/action';
 import { fetchFavorites } from '../store/favorites-actions';
-import { selectFavoritesByCity, selectFavoritesStatus } from '../store/selectors';
+import { selectFavoritesByCity, selectFavoritesStatus, selectHasPendingFavorites } from '../store/selectors';
 
 function FavoritesPage() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectFavoritesStatus);
   const groups = useAppSelector(selectFavoritesByCity);
   const isEmpty = groups.length === 0;
+  const hasPendingChanges = useAppSelector(selectHasPendingFavorites);
+  const [needsRefresh, setNeedsRefresh] = useState(true);
 
+  useEffect(() => {
+    if (!needsRefresh || hasPendingChanges) {
+      return;
+    }
+
+    let isMounted = true;
+    void dispatch(fetchFavorites('refresh')).then(() => {
+      if (isMounted) {
+        setNeedsRefresh(false);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [dispatch, hasPendingChanges, needsRefresh]);
+
+  function handleRetryClick() {
+    void dispatch(fetchFavorites());
+  }
+
+  function handleCityLinkClick(city: City) {
+    dispatch(changeCity(city));
+  }
+
+  if (needsRefresh || status === 'idle' || status === 'loading') {
+    return <PageStatus><Spinner label='Loading saved offers…' /></PageStatus>;
+  }
   if (status === 'error') {
     return (
-      <main className='container'>
+      <PageStatus>
         <p role='alert'>Could not load saved offers.</p>
-        <button type='button' onClick={() => void dispatch(fetchFavorites())}>Try again</button>
-      </main>
+        <button type='button' onClick={handleRetryClick}>Try again</button>
+      </PageStatus>
     );
-  }
-  if (status !== 'ready') {
-    return <Spinner label='Loading saved offers…' />;
   }
 
   return (
@@ -48,7 +78,7 @@ function FavoritesPage() {
                     <li className='favorites__locations-items' key={city}>
                       <div className='favorites__locations locations locations--current'>
                         <div className='locations__item'>
-                          <Link className='locations__item-link' to={AppRoute.Main} onClick={() => dispatch(changeCity(city))}><span>{city}</span></Link>
+                          <Link className='locations__item-link' to={AppRoute.Main} onClick={() => handleCityLinkClick(city)}><span>{city}</span></Link>
                         </div>
                       </div>
                       <OffersList offers={offers} variant='favorites' />
