@@ -5,6 +5,23 @@ import CommentForm from './comment-form';
 describe('Comment form', () => {
   afterEach(cleanup);
 
+  it('ignores surrounding spaces for the minimum length and submits the trimmed review', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<CommentForm onSubmit={onSubmit} />);
+    await user.click(screen.getByRole('radio', { name: 'perfect' }));
+    const input = screen.getByRole('textbox', { name: 'Your review' });
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    await user.click(input);
+    await user.paste(`  ${'a'.repeat(49)}  `);
+    await user.click(submit);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.paste(`  ${'a'.repeat(50)}  `);
+    await user.click(submit);
+    expect(onSubmit).toHaveBeenCalledWith({ rating: 5, comment: 'a'.repeat(50) });
+  });
+
   it('requires a rating and at least 50 characters before submission', async () => {
     const user = userEvent.setup();
     render(<CommentForm onSubmit={vi.fn()} />);

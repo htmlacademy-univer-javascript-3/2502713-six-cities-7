@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { cities } from '../cities';
 import { SortType } from '../sorting';
 import { review } from '../test-data';
@@ -13,6 +14,51 @@ import Spinner from './spinner';
 afterEach(cleanup);
 
 describe('Catalog components', () => {
+  it('passes the chosen city to the parent once per click', async () => {
+    const onCityChange = vi.fn();
+    render(<CityList cities={cities} selectedCity='Paris' onCityChange={onCityChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hamburg' }));
+    expect(onCityChange).toHaveBeenCalledTimes(1);
+    expect(onCityChange).toHaveBeenCalledWith('Hamburg');
+  });
+
+  it('reports the selected sort order and restores focus to the toggle', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<SortingOptions value={SortType.Popular} onChange={onChange} />);
+    const toggle = screen.getByRole('button', { name: 'Sort by Popular' });
+    await user.click(toggle);
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent('Popular');
+    await user.click(screen.getByRole('button', { name: 'Top rated first' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(SortType.TopRatedFirst);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps sorting open while tabbing inside and dismisses it on Escape or focus loss', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <>
+        <SortingOptions value={SortType.Popular} onChange={onChange} />
+        <button type='button'>Outside</button>
+      </>
+    );
+    const toggle = screen.getByRole('button', { name: 'Sort by Popular' });
+    await user.click(toggle);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Popular' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveFocus();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('lists the cities in order and marks only the selected city', () => {
     render(<CityList cities={cities} selectedCity='Hamburg' onCityChange={vi.fn()} />);
     const list = within(screen.getByRole('region', { name: 'Cities' }));
