@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AppRoute } from '../routes';
 
 function NotFoundPage() {
   return (
@@ -6,7 +7,7 @@ function NotFoundPage() {
       <main className='page__main container'>
         <h1>404 Not Found</h1>
         <p>Такой страницы не существует.</p>
-        <Link to='/'>На главную</Link>
+        <Link to={AppRoute.Main}>На главную</Link>
       </main>
     </div>
   );

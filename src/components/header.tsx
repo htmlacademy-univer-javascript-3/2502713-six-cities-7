@@ -1,18 +1,18 @@
 import { memo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import type { AppDispatch } from '../store';
+import { AppRoute } from '../routes';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { logout } from '../store/api-actions';
 import { fetchFavorites } from '../store/favorites-actions';
 import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCount, selectFavoritesStatus, selectUser } from '../store/selectors';
 
 function Header() {
-  const dispatch = useDispatch<AppDispatch>();
-  const user = useSelector(selectUser);
-  const status = useSelector(selectAuthorizationStatus);
-  const pending = useSelector(selectAuthRequestPending);
-  const favoritesCount = useSelector(selectFavoritesCount);
-  const favoritesStatus = useSelector(selectFavoritesStatus);
+  const dispatch = useAppDispatch();
+  const user = useAppSelector(selectUser);
+  const status = useAppSelector(selectAuthorizationStatus);
+  const pending = useAppSelector(selectAuthRequestPending);
+  const favoritesCount = useAppSelector(selectFavoritesCount);
+  const favoritesStatus = useAppSelector(selectFavoritesStatus);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
   async function handleSignOut() {
@@ -26,7 +26,7 @@ function Header() {
       <div className='container'>
         <div className='header__wrapper'>
           <div className='header__left'>
-            <Link className='header__logo-link' to='/'>
+            <Link className='header__logo-link' to={AppRoute.Main}>
               <img className='header__logo' src='/img/logo.svg' alt='6 cities logo' width='81' height='41' />
             </Link>
           </div>
@@ -35,7 +35,7 @@ function Header() {
               {status === 'authorized' && user && (
                 <>
                   <li className='header__nav-item user'>
-                    <Link className='header__nav-link header__nav-link--profile' to='/favorites'>
+                    <Link className='header__nav-link header__nav-link--profile' to={AppRoute.Favorites}>
                       <div className='header__avatar-wrapper user__avatar-wrapper'>
                         <img className='user__avatar' src={user.avatarUrl} width='20' height='20' alt='' />
                       </div>
@@ -56,7 +56,7 @@ function Header() {
               )}
               {(status === 'guest' || status === 'error') && (
                 <li className='header__nav-item user'>
-                  <Link className='header__nav-link header__nav-link--profile' to='/login'>
+                  <Link className='header__nav-link header__nav-link--profile' to={AppRoute.Login}>
                     <div className='header__avatar-wrapper user__avatar-wrapper' />
                     <span className='header__login'>Sign in</span>
                   </Link>

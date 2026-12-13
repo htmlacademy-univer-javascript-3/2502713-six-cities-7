@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { Link, Navigate } from 'react-router-dom';
-import type { AppDispatch } from '../store';
+import { AppRoute } from '../routes';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { changeCity } from '../store/action';
 import { login } from '../store/api-actions';
 import { selectAuthorizationStatus, selectAuthRequestPending } from '../store/selectors';
 
 function LoginPage() {
-  const dispatch = useDispatch<AppDispatch>();
-  const status = useSelector(selectAuthorizationStatus);
-  const pending = useSelector(selectAuthRequestPending);
+  const dispatch = useAppDispatch();
+  const status = useAppSelector(selectAuthorizationStatus);
+  const pending = useAppSelector(selectAuthRequestPending);
   const [error, setError] = useState('');
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -29,7 +29,7 @@ function LoginPage() {
   }
 
   if (status === 'authorized') {
-    return <Navigate to='/' replace />;
+    return <Navigate to={AppRoute.Main} replace />;
   }
 
   return (
@@ -38,7 +38,7 @@ function LoginPage() {
         <div className='container'>
           <div className='header__wrapper'>
             <div className='header__left'>
-              <Link className='header__logo-link' to='/'>
+              <Link className='header__logo-link' to={AppRoute.Main}>
                 <img className='header__logo' src='/img/logo.svg' alt='6 cities logo' width='81' height='41' />
               </Link>
             </div>
@@ -72,7 +72,7 @@ function LoginPage() {
           </section>
           <section className='locations locations--login locations--current'>
             <div className='locations__item'>
-              <Link className='locations__item-link' to='/' onClick={() => dispatch(changeCity('Amsterdam'))}>
+              <Link className='locations__item-link' to={AppRoute.Main} onClick={() => dispatch(changeCity('Amsterdam'))}>
                 <span>
                   Amsterdam
                 </span>

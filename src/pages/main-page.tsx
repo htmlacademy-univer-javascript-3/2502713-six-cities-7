@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { cities, type City } from '../cities';
 import CityList from '../components/city-list';
 import EmptyCityOffers from '../components/empty-city-offers';
@@ -13,9 +13,9 @@ import { selectCity, selectCityOffers } from '../store/selectors';
 import type { Offer } from '../types/offer';
 
 function MainPage() {
-  const city = useSelector(selectCity);
-  const cityOffers = useSelector(selectCityOffers);
-  const dispatch = useDispatch();
+  const city = useAppSelector(selectCity);
+  const cityOffers = useAppSelector(selectCityOffers);
+  const dispatch = useAppDispatch();
   const [sortType, setSortType] = useState(SortType.Popular);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
   const sortedOffers = useMemo(() => sortOffers(cityOffers, sortType), [cityOffers, sortType]);

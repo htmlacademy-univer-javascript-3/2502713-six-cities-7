@@ -4,45 +4,16 @@ import MockAdapter from 'axios-mock-adapter';
 import { StrictMode } from 'react';
 import { Provider } from 'react-redux';
 import App from './app';
-import type { City } from './cities';
 import { createAPI } from './services/api';
 import { getToken, saveToken } from './services/token';
 import { createAppStore } from './store';
 import { checkAuthorization, fetchOffers } from './store/api-actions';
 import { selectAuthorizationStatus } from './store/selectors';
-import type { Offer, OfferDetails, Review } from './types/offer';
-
-function makeOffer(id: string, city: City, price: number, rating: number, isFavorite = false): Offer {
-  const location = { latitude: 50, longitude: 4, zoom: 12 };
-  return {
-    id, title: `Rental ${id}`, price, rating, isFavorite, isPremium: false, type: 'room',
-    previewImage: `/img/${id}.jpg`, location, city: { name: city, location },
-  };
-}
-
-const amsterdamOffers = [
-  makeOffer('a', 'Amsterdam', 100, 4.8),
-  makeOffer('b', 'Amsterdam', 80, 4.1, true),
-  makeOffer('c', 'Amsterdam', 120, 4.5, true),
-  makeOffer('d', 'Amsterdam', 150, 5, true),
-];
-const parisOffers = [makeOffer('e', 'Paris', 90, 4), makeOffer('f', 'Paris', 70, 5)];
-const offers = [...amsterdamOffers, ...parisOffers];
-const review: Review = {
-  id: 'review', user: { name: 'Guest', avatarUrl: '/avatar.jpg' },
-  rating: 5, comment: 'Very quiet room.', date: '2025-01-02',
-};
-
-function getDetails({ previewImage, ...offer }: Offer): OfferDetails {
-  return {
-    ...offer, description: `Description for ${offer.title}`, images: [previewImage], bedrooms: 1,
-    maxAdults: 2, goods: ['Kitchen'], host: { name: 'Host', avatarUrl: '/host.jpg', isPro: true },
-  };
-}
+import { amsterdamOffers, getDetails, offers, parisOffers, profile, review } from './test-data';
 
 const api = createAPI();
 const server = new MockAdapter(api);
-const account = { email: 'traveler@example.com', name: 'Traveler', avatarUrl: '/avatar.jpg', isPro: false, token: 'test-token' };
+const account = { ...profile, token: 'test-token' };
 
 function renderApp({ isAuthorized = false } = {}) {
   const store = createAppStore(api);
@@ -231,6 +202,31 @@ describe('Application routing', () => {
     expect(screen.getAllByRole('article')).toHaveLength(parisOffers.length);
   });
 
+  it.each(['/404', '/offer', '/offer/a/extra', '/favorites/extra'])(
+    'renders the fallback page for %s without requesting protected data or an offer', async (path) => {
+      window.history.replaceState(null, '', path);
+      await renderLoadedApp();
+      expect(screen.getByRole('heading', { name: '404 Not Found' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'На главную' })).toHaveAttribute('href', '/');
+      expect(server.history.get.map(({ url }) => url)).toEqual(['/login']);
+    }
+  );
+
+  it('matches an offer by id when the address includes a query and a fragment', async () => {
+    window.history.replaceState(null, '', '/offer/a?from=favorites#reviews');
+    await renderLoadedApp();
+    expect(await screen.findByRole('heading', { level: 1, name: offers[0].title })).toBeInTheDocument();
+    expect(server.history.get.map(({ url }) => url)).toContain('/offers/a');
+  });
+
+  it('redirects guests from a private URL with a trailing slash before loading saved offers', async () => {
+    window.history.replaceState(null, '', '/favorites/?city=Paris');
+    await renderLoadedApp();
+    expect(window.location.pathname).toBe('/login');
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(server.history.get.map(({ url }) => url)).toEqual(['/login']);
+  });
+
   it('opens the login page by its address', async () => {
     window.history.replaceState(null, '', '/login');
     await renderLoadedApp();
@@ -252,11 +248,11 @@ describe('Application routing', () => {
     await user.type(screen.getByLabelText('Password'), credentials.password);
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    const profile = await screen.findByRole('link', { name: 'traveler@example.com 3' });
+    const profileLink = await screen.findByRole('link', { name: 'traveler@example.com 3' });
     expect(window.location.pathname).toBe('/');
     expect(getToken()).toBe(account.token);
     expect(selectAuthorizationStatus(store.getState())).toBe('authorized');
-    await user.click(profile);
+    await user.click(profileLink);
     expect(screen.getByRole('heading', { name: 'Saved listing' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
 

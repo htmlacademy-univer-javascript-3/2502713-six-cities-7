@@ -1,33 +1,32 @@
 import { useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import type { AppDispatch } from '../store';
+import { AppRoute } from '../routes';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { changeFavorite } from '../store/favorites-actions';
-import type { State } from '../store/reducer';
 import { selectAuthorizationStatus, selectFavoritePending, selectFavoritesStatus, selectIsFavorite } from '../store/selectors';
 
 type BookmarkButtonProps = { offerId: string; variant: 'offer' | 'place-card' };
 
 function BookmarkButton({ offerId, variant }: BookmarkButtonProps) {
-  const dispatch = useDispatch<AppDispatch>();
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const authorization = useSelector(selectAuthorizationStatus);
-  const status = useSelector(selectFavoritesStatus);
-  const saved = useSelector((state: State) => selectIsFavorite(state, offerId));
-  const pending = useSelector((state: State) => selectFavoritePending(state, offerId));
+  const authorization = useAppSelector(selectAuthorizationStatus);
+  const status = useAppSelector(selectFavoritesStatus);
+  const saved = useAppSelector((state) => selectIsFavorite(state, offerId));
+  const pending = useAppSelector((state) => selectFavoritePending(state, offerId));
   const [failed, setFailed] = useState(false);
   const disabled = authorization === 'unknown' || (authorization === 'authorized' && (status !== 'ready' || pending));
 
   async function handleClick() {
     if (authorization !== 'authorized') {
-      navigate('/login');
+      navigate(AppRoute.Login);
       return;
     }
     setFailed(false);
     const result = await dispatch(changeFavorite({ id: offerId, isFavorite: !saved }));
     if (changeFavorite.rejected.match(result)) {
       if (result.payload === 401) {
-        navigate('/login');
+        navigate(AppRoute.Login);
       } else if (!result.meta.condition) {
         setFailed(true);
       }

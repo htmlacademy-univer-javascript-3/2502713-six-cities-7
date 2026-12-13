@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
+import { AppRoute } from './routes';
+import { useAppDispatch, useAppSelector } from './store/hooks';
 import OffersLoader from './components/offers-loader';
 import PrivateRoute from './components/private-route';
 import Spinner from './components/spinner';
@@ -9,14 +10,13 @@ import LoginPage from './pages/login-page';
 import MainPage from './pages/main-page';
 import NotFoundPage from './pages/not-found-page';
 import OfferPage from './pages/offer-page';
-import type { AppDispatch } from './store';
 import { checkAuthorization } from './store/api-actions';
 import { fetchFavorites } from './store/favorites-actions';
 import { selectAuthorizationStatus, selectUser } from './store/selectors';
 
 function SessionRoutes() {
-  const status = useSelector(selectAuthorizationStatus);
-  const dispatch = useDispatch<AppDispatch>();
+  const status = useAppSelector(selectAuthorizationStatus);
+  const dispatch = useAppDispatch();
   if (status === 'unknown') {
     return <Spinner label='Checking sign-in status…' />;
   }
@@ -32,8 +32,8 @@ function SessionRoutes() {
 }
 
 function App() {
-  const dispatch = useDispatch<AppDispatch>();
-  const user = useSelector(selectUser);
+  const dispatch = useAppDispatch();
+  const user = useAppSelector(selectUser);
   useEffect(() => {
     if (user) {
       void dispatch(fetchFavorites());
@@ -43,13 +43,13 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path='/' element={<OffersLoader><MainPage /></OffersLoader>} />
+        <Route path={AppRoute.Main} element={<OffersLoader><MainPage /></OffersLoader>} />
         <Route element={<SessionRoutes />}>
-          <Route path='/login' element={<LoginPage />} />
-          <Route path='/favorites' element={<PrivateRoute><FavoritesPage /></PrivateRoute>} />
+          <Route path={AppRoute.Login} element={<LoginPage />} />
+          <Route path={AppRoute.Favorites} element={<PrivateRoute><FavoritesPage /></PrivateRoute>} />
         </Route>
-        <Route path='/offer/:id' element={<OfferPage />} />
-        <Route path='*' element={<NotFoundPage />} />
+        <Route path={AppRoute.Offer} element={<OfferPage />} />
+        <Route path={AppRoute.CatchAll} element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );
