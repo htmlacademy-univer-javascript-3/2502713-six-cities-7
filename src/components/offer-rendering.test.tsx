@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { createAppStore } from '../store';
@@ -50,6 +51,18 @@ describe('Header and bookmarks', () => {
 });
 
 describe('Offer components', () => {
+  it('reports the hovered offer id and clears it when the pointer leaves', async () => {
+    const user = userEvent.setup();
+    const onActiveOfferChange = vi.fn();
+    renderWithStore(<OffersList offers={offers} onActiveOfferChange={onActiveOfferChange} />);
+    const card = screen.getAllByRole('article')[1];
+    await user.hover(card);
+    expect(onActiveOfferChange).toHaveBeenLastCalledWith(offers[1].id);
+    await user.unhover(card);
+    expect(onActiveOfferChange).toHaveBeenLastCalledWith(null);
+    expect(onActiveOfferChange).toHaveBeenCalledTimes(2);
+  });
+
   it('displays the premium label, price, type, photo and links on a compact saved card', () => {
     const offer = { ...offers[1], isPremium: true };
     renderWithStore(<OfferCard offer={offer} variant='favorites' />, createSignedInStore());

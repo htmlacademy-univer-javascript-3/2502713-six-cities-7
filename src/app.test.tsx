@@ -234,6 +234,65 @@ describe('Application routing', () => {
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
+  it.each(['/login', '/favorites'])('opens the chosen city from %s', async (path) => {
+    window.history.replaceState(null, '', path);
+    await renderLoadedApp({ isAuthorized: path === '/favorites' });
+    await userEvent.click(await screen.findByRole('link', { name: 'Amsterdam' }));
+    expect(window.location.pathname).toBe('/');
+    expect(await screen.findByRole('heading', { name: '4 places to stay in Amsterdam' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Amsterdam', pressed: true })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/login', 'banner'],
+    ['/favorites', 'banner'],
+    ['/favorites', 'contentinfo'],
+  ])('returns home from %s using the logo in the %s', async (path, landmark) => {
+    window.history.replaceState(null, '', path);
+    await renderLoadedApp({ isAuthorized: path === '/favorites' });
+    const section = within(await screen.findByRole(landmark));
+    await userEvent.click(section.getByRole('link', { name: '6 cities logo' }));
+    expect(window.location.pathname).toBe('/');
+    expect(await screen.findByRole('heading', { name: '2 places to stay in Paris' })).toBeInTheDocument();
+  });
+
+  it('keeps the profile after a failed sign out and lets the user retry', async () => {
+    const user = userEvent.setup();
+    server.onDelete('/logout').networkErrorOnce();
+    server.onDelete('/logout').reply(204);
+    await renderLoadedApp({ isAuthorized: true });
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out');
+    expect(screen.getByRole('link', { name: `${profile.email} 3` })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(server.history.delete).toHaveLength(2);
+  });
+
+  it('restores the count and enables bookmarks after retrying from the header', async () => {
+    server.onGet('/favorite').networkError();
+    await renderLoadedApp({ isAuthorized: true });
+    const card = within(screen.getAllByRole('article')[0]);
+    expect(card.getByRole('button', { name: 'To bookmarks' })).toBeDisabled();
+    server.onGet('/favorite').reply(200, [{ ...parisOffers[0], isFavorite: true }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry loading bookmarks' }));
+    expect(await screen.findByRole('link', { name: `${profile.email} 1` })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'In bookmarks', pressed: true })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry loading bookmarks' })).not.toBeInTheDocument();
+  });
+
+  it('retries the saved list from Favorites without loading the catalog', async () => {
+    window.history.replaceState(null, '', '/favorites');
+    server.onGet('/favorite').reply(500);
+    await renderLoadedApp({ isAuthorized: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load saved offers');
+    server.onGet('/favorite').reply(200, [offers[1]]);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('article')).toHaveTextContent(offers[1].title);
+    expect(server.history.get.map(({ url }) => url)).toEqual(['/login', '/favorite', '/favorite']);
+  });
+
   it('signs in, uses the token for favorites and signs out of the private page', async () => {
     const user = userEvent.setup();
     const credentials = { email: account.email, password: 'pass123' };
@@ -340,6 +399,21 @@ describe('Application routing', () => {
     });
   });
 
+  it('opens an offer from its image and sends a guest to login from its bookmark', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const card = within(screen.getAllByRole('article')[0]);
+    await user.click(card.getByRole('img', { name: parisOffers[0].title }));
+    const title = await screen.findByRole('heading', { level: 1, name: parisOffers[0].title });
+    expect(window.location.pathname).toBe(`/offer/${parisOffers[0].id}`);
+    const bookmark = screen.getAllByRole('button', { name: 'To bookmarks' })[0];
+    expect(bookmark).toHaveClass('offer__bookmark-button');
+    await user.click(bookmark);
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(title).not.toBeInTheDocument();
+    expect(server.history.post).toHaveLength(0);
+  });
+
   it('opens the matching offer when its card title is clicked', async () => {
     const user = userEvent.setup();
     await renderLoadedApp();
@@ -411,6 +485,9 @@ describe('Application routing', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this offer');
     expect(window.location.pathname).toBe(`/offer/${id}`);
+    await userEvent.click(screen.getByRole('link', { name: 'Back to offers' }));
+    expect(window.location.pathname).toBe('/');
+    expect(await screen.findByRole('heading', { name: '2 places to stay in Paris' })).toBeInTheDocument();
   });
 
   it('redirects an unauthorized visitor from favorites to login', async () => {
