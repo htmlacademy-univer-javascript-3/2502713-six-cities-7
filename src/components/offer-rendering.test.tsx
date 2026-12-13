@@ -1,0 +1,89 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { createAppStore } from '../store';
+import { setAuthorization } from '../store/action';
+import { changeFavorite, fetchFavorites } from '../store/favorites-actions';
+import { getDetails, offers, profile, review } from '../test-data';
+import BookmarkButton from './bookmark-button';
+import Header from './header';
+import OfferCard from './offer-card';
+import OfferContent from './offer-content';
+import OffersList from './offers-list';
+
+afterEach(cleanup);
+
+function renderWithStore(component: JSX.Element, store = createAppStore()) {
+  render(<Provider store={store}><MemoryRouter>{component}</MemoryRouter></Provider>);
+}
+
+function createSignedInStore() {
+  const store = createAppStore();
+  store.dispatch(setAuthorization(profile));
+  store.dispatch(fetchFavorites.pending('list'));
+  store.dispatch(fetchFavorites.fulfilled([offers[1]], 'list'));
+  return store;
+}
+
+describe('Header and bookmarks', () => {
+  it('shows a login link for guests', () => {
+    const store = createAppStore();
+    store.dispatch(setAuthorization(null));
+    renderWithStore(<Header />, store);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+  });
+
+  it('links the profile and favorite count to the saved list', () => {
+    renderWithStore(<Header />, createSignedInStore());
+    expect(screen.getByRole('link', { name: `${profile.email} 1` })).toHaveAttribute('href', '/favorites');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  });
+
+  it('renders a disabled active bookmark during removal', () => {
+    const store = createSignedInStore();
+    const id = offers[1].id;
+    store.dispatch(changeFavorite.pending('remove', { id, isFavorite: false }));
+    renderWithStore(<BookmarkButton offerId={id} variant='offer' />, store);
+    expect(screen.getByRole('button', { name: 'In bookmarks', pressed: true })).toBeDisabled();
+  });
+});
+
+describe('Offer components', () => {
+  it('displays the premium label, price, type, photo and links on a compact saved card', () => {
+    const offer = { ...offers[1], isPremium: true };
+    renderWithStore(<OfferCard offer={offer} variant='favorites' />, createSignedInStore());
+    const card = within(screen.getByRole('article'));
+    expect(card.getByText('Premium')).toBeInTheDocument();
+    expect(card.getByText(`€${offer.price}`)).toBeInTheDocument();
+    expect(card.getByText('Room')).toBeInTheDocument();
+    const image = card.getByRole('img', { name: offer.title });
+    expect(image).toHaveAttribute('src', offer.previewImage);
+    expect(image).toHaveAttribute('width', '150');
+    const links = card.getAllByRole('link', { name: offer.title });
+    expect(links).toHaveLength(2);
+    links.forEach((link) => expect(link).toHaveAttribute('href', `/offer/${offer.id}`));
+  });
+
+  it('renders nearby cards in order with their individual bookmark states', () => {
+    renderWithStore(<OffersList offers={offers.slice(0, 2)} variant='near-places' />, createSignedInStore());
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveClass('near-places__card');
+    expect(within(cards[0]).getByRole('heading')).toHaveTextContent(offers[0].title);
+    expect(within(cards[0]).getByRole('button', { name: 'To bookmarks', pressed: false })).toBeEnabled();
+    expect(within(cards[1]).getByRole('heading')).toHaveTextContent(offers[1].title);
+    expect(within(cards[1]).getByRole('button', { name: 'In bookmarks', pressed: true })).toBeEnabled();
+  });
+
+  it.each([true, false])('renders the listing and reviews with canReview=%s', (canReview) => {
+    const offer = getDetails(offers[0]);
+    renderWithStore(<OfferContent offer={offer} reviews={[review]} canReview={canReview} />);
+    expect(screen.getByRole('heading', { level: 1, name: offer.title })).toBeInTheDocument();
+    expect(screen.getByText(offer.description)).toBeInTheDocument();
+    expect(screen.getByText(offer.goods[0])).toBeInTheDocument();
+    expect(screen.getByText(offer.host.name)).toBeInTheDocument();
+    expect(screen.getByText(review.comment)).toBeInTheDocument();
+    expect(screen.queryAllByRole('textbox', { name: 'Your review' })).toHaveLength(canReview ? 1 : 0);
+  });
+});

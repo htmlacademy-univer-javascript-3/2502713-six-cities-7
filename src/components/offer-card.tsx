@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { Link } from 'react-router-dom';
+import { generatePath, Link } from 'react-router-dom';
+import { AppRoute } from '../routes';
 import { offerTypeLabels, type Offer } from '../types/offer';
 import BookmarkButton from './bookmark-button';
 
@@ -13,7 +14,7 @@ type OfferCardProps = {
 
 function OfferCard({ offer, variant = 'cities', onActiveOfferChange }: OfferCardProps) {
   const isFavoriteCard = variant === 'favorites';
-  const offerPath = `/offer/${offer.id}`;
+  const offerPath = generatePath(AppRoute.Offer, { id: offer.id });
 
   return (
     <article

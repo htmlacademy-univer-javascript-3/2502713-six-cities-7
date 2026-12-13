@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { Link, Navigate, useParams } from 'react-router-dom';
+import { AppRoute } from '../routes';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import Header from '../components/header';
 import Map from '../components/map';
 import OffersList from '../components/offers-list';
 import OfferContent from '../components/offer-content';
 import Spinner from '../components/spinner';
-import type { AppDispatch } from '../store';
 import { fetchOfferPage } from '../store/api-actions';
 import { selectAuthorizationStatus, selectOfferPage } from '../store/selectors';
 import type { Offer } from '../types/offer';
 
 function OfferPage() {
   const { id } = useParams();
-  const dispatch = useDispatch<AppDispatch>();
-  const page = useSelector(selectOfferPage);
-  const authorizationStatus = useSelector(selectAuthorizationStatus);
+  const dispatch = useAppDispatch();
+  const page = useAppSelector(selectOfferPage);
+  const authorizationStatus = useAppSelector(selectAuthorizationStatus);
   const [activeOfferId, setActiveOfferId] = useState<Offer['id'] | null>(null);
 
   useEffect(() => {
@@ -26,19 +26,19 @@ function OfferPage() {
   }, [dispatch, id, authorizationStatus]);
 
   if (!id) {
-    return <Navigate to='/404' replace />;
+    return <Navigate to={AppRoute.NotFound} replace />;
   }
   if (!page || page.id !== id || page.status === 'loading') {
     return <Spinner />;
   }
   if (page.status === 'not-found') {
-    return <Navigate to='/404' replace />;
+    return <Navigate to={AppRoute.NotFound} replace />;
   }
   if (page.status !== 'ready') {
     return (
       <main className='container'>
         <p role='alert'>Could not load this offer.</p>
-        <Link to='/'>Back to offers</Link>
+        <Link to={AppRoute.Main}>Back to offers</Link>
       </main>
     );
   }

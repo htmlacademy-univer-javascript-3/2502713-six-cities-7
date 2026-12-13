@@ -1,6 +1,5 @@
 import { memo } from 'react';
-import { useDispatch } from 'react-redux';
-import type { AppDispatch } from '../store';
+import { useAppDispatch } from '../store/hooks';
 import { postReview } from '../store/api-actions';
 import { offerTypeLabels, type OfferDetails, type Review, type ReviewDraft } from '../types/offer';
 import CommentForm from './comment-form';
@@ -14,7 +13,7 @@ type OfferContentProps = {
 };
 
 function OfferContent({ offer, reviews, canReview }: OfferContentProps) {
-  const dispatch = useDispatch<AppDispatch>();
+  const dispatch = useAppDispatch();
 
   async function handleReviewSubmit(draft: ReviewDraft) {
     await dispatch(postReview({ offerId: offer.id, draft })).unwrap();

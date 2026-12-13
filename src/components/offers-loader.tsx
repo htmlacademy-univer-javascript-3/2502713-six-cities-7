@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import type { AppDispatch } from '../store';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchOffers } from '../store/api-actions';
 import { selectOffersStatus } from '../store/selectors';
 import Spinner from './spinner';
 
 function OffersLoader({ children }: { children: JSX.Element }) {
-  const status = useSelector(selectOffersStatus);
-  const dispatch = useDispatch<AppDispatch>();
+  const status = useAppSelector(selectOffersStatus);
+  const dispatch = useAppDispatch();
 
   useEffect(() => {
     if (status === 'idle') {

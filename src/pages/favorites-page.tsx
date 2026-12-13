@@ -1,17 +1,17 @@
-import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
+import { AppRoute } from '../routes';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import Header from '../components/header';
 import OffersList from '../components/offers-list';
 import Spinner from '../components/spinner';
-import type { AppDispatch } from '../store';
 import { changeCity } from '../store/action';
 import { fetchFavorites } from '../store/favorites-actions';
 import { selectFavoritesByCity, selectFavoritesStatus } from '../store/selectors';
 
 function FavoritesPage() {
-  const dispatch = useDispatch<AppDispatch>();
-  const status = useSelector(selectFavoritesStatus);
-  const groups = useSelector(selectFavoritesByCity);
+  const dispatch = useAppDispatch();
+  const status = useAppSelector(selectFavoritesStatus);
+  const groups = useAppSelector(selectFavoritesByCity);
   const isEmpty = groups.length === 0;
 
   if (status === 'error') {
@@ -48,7 +48,7 @@ function FavoritesPage() {
                     <li className='favorites__locations-items' key={city}>
                       <div className='favorites__locations locations locations--current'>
                         <div className='locations__item'>
-                          <Link className='locations__item-link' to='/' onClick={() => dispatch(changeCity(city))}><span>{city}</span></Link>
+                          <Link className='locations__item-link' to={AppRoute.Main} onClick={() => dispatch(changeCity(city))}><span>{city}</span></Link>
                         </div>
                       </div>
                       <OffersList offers={offers} variant='favorites' />
@@ -61,7 +61,7 @@ function FavoritesPage() {
         </div>
       </main>
       <footer className='footer'>
-        <Link className='footer__logo-link' to='/'>
+        <Link className='footer__logo-link' to={AppRoute.Main}>
           <img className='footer__logo' src='/img/logo.svg' alt='6 cities logo' width='64' height='33' />
         </Link>
       </footer>

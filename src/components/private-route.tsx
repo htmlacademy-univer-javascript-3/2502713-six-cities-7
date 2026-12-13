@@ -1,6 +1,7 @@
 import { ReactElement } from 'react';
-import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
+import { AppRoute } from '../routes';
+import { useAppSelector } from '../store/hooks';
 import { selectAuthorizationStatus } from '../store/selectors';
 
 type PrivateRouteProps = {
@@ -8,8 +9,8 @@ type PrivateRouteProps = {
 };
 
 function PrivateRoute({ children }: PrivateRouteProps) {
-  const status = useSelector(selectAuthorizationStatus);
-  return status === 'authorized' ? children : <Navigate to='/login' replace />;
+  const status = useAppSelector(selectAuthorizationStatus);
+  return status === 'authorized' ? children : <Navigate to={AppRoute.Login} replace />;
 }
 
 export default PrivateRoute;
