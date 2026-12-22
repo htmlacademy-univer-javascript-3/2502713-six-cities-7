@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchOffers } from '../store/api-actions';
 import { selectOffersStatus } from '../store/selectors';
+import { RequestStatus } from '../types/request';
 import PageStatus from './page-status';
 import Spinner from './spinner';
 
@@ -12,7 +13,7 @@ function OffersLoader({ children }: OffersLoaderProps) {
   const dispatch = useAppDispatch();
 
   useEffect(() => {
-    if (status === 'idle') {
+    if (status === RequestStatus.Idle) {
       void dispatch(fetchOffers());
     }
   }, [dispatch, status]);
@@ -21,7 +22,7 @@ function OffersLoader({ children }: OffersLoaderProps) {
     dispatch(fetchOffers());
   }
 
-  if (status === 'error') {
+  if (status === RequestStatus.Error) {
     return (
       <PageStatus>
         <p role='alert'>Could not load rental offers.</p>
@@ -30,7 +31,7 @@ function OffersLoader({ children }: OffersLoaderProps) {
     );
   }
 
-  return status === 'ready' ? children : <PageStatus><Spinner /></PageStatus>;
+  return status === RequestStatus.Ready ? children : <PageStatus><Spinner /></PageStatus>;
 }
 
 export default OffersLoader;

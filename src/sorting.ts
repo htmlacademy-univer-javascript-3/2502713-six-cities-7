@@ -12,10 +12,10 @@ export function sortOffers(offers: Offer[], sortType: SortType): Offer[] {
     case SortType.Popular:
       return offers;
     case SortType.PriceLowToHigh:
-      return [...offers].sort((a, b) => a.price - b.price);
+      return [...offers].sort((first, second) => first.price - second.price);
     case SortType.PriceHighToLow:
-      return [...offers].sort((a, b) => b.price - a.price);
+      return [...offers].sort((first, second) => second.price - first.price);
     case SortType.TopRatedFirst:
-      return [...offers].sort((a, b) => b.rating - a.rating);
+      return [...offers].sort((first, second) => second.rating - first.rating);
   }
 }

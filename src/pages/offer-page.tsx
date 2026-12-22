@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { AppRoute } from '../routes';
+import { AuthorizationStatus } from '../types/auth';
+import { RequestStatus } from '../types/request';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import Header from '../components/header';
 import Map from '../components/map';
@@ -16,7 +18,7 @@ function OfferPage() {
   const dispatch = useAppDispatch();
   const page = useAppSelector((state) => selectOfferPage(state, id));
   const authorizationStatus = useAppSelector(selectAuthorizationStatus);
-  const isCheckingSession = authorizationStatus === 'unknown';
+  const isCheckingSession = authorizationStatus === AuthorizationStatus.Unknown;
 
   useEffect(() => {
     if (id && !isCheckingSession) {
@@ -28,13 +30,13 @@ function OfferPage() {
   if (!id) {
     return <Navigate to={AppRoute.NotFound} replace />;
   }
-  if (!page || page.status === 'loading') {
+  if (!page || page.status === RequestStatus.Loading) {
     return <PageStatus><Spinner /></PageStatus>;
   }
-  if (page.status === 'not-found') {
+  if (page.status === RequestStatus.NotFound) {
     return <Navigate to={AppRoute.NotFound} replace />;
   }
-  if (page.status !== 'ready') {
+  if (page.status !== RequestStatus.Ready) {
     return (
       <PageStatus>
         <p role='alert'>Could not load this offer.</p>
@@ -50,7 +52,7 @@ function OfferPage() {
       <Header />
       <main className='page__main page__main--offer'>
         <section className='offer'>
-          <OfferContent offer={offer} reviews={reviews} canReview={authorizationStatus === 'authorized'} />
+          <OfferContent offer={offer} reviews={reviews} canReview={authorizationStatus === AuthorizationStatus.Authorized} />
           <Map center={offer.location} offers={nearbyOffers} currentOffer={offer} />
         </section>
         {nearbyOffers.length > 0 && (

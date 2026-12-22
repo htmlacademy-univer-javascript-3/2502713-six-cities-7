@@ -3,20 +3,22 @@ import { isAxiosError } from 'axios';
 import type { AxiosInstance } from 'axios';
 import { StatusCodes } from 'http-status-codes';
 import { ApiRoute, getList, isUnauthorized } from '../services/api';
+import { parseOffer, parseOfferDetails, parseReview } from '../services/offer';
 import { dropToken, getToken, saveToken } from '../services/token';
 import type { AuthCredentials, AuthInfo } from '../types/auth';
 import type { Offer, OfferDetails, OfferPageData, Review, ReviewDraft } from '../types/offer';
-import type { CatalogState } from './catalog-reducer';
-import type { SessionState } from './session-reducer';
+import { RequestStatus } from '../types/request';
+import type { State } from './reducer';
+import { selectOffersStatus, selectUser } from './selectors';
 import { expireSession, setAuthorization } from './action';
 
 const MAX_NEARBY_OFFERS = 3;
 
-type ApiConfig = { extra: AxiosInstance };
+type ApiConfig = { extra: AxiosInstance; state: State };
 type ReviewRequest = { offerId: string; draft: ReviewDraft };
 
 function acceptSession({ token, ...user }: AuthInfo) {
-  if (!token || !user.email) {
+  if (typeof token !== 'string' || !token.trim() || typeof user.email !== 'string' || !user.email.trim()) {
     throw new Error('Missing account information.');
   }
   saveToken(token);
@@ -43,10 +45,10 @@ export const checkAuthorization = createAsyncThunk<void, void, ApiConfig>(
   }
 );
 
-export const fetchOffers = createAsyncThunk<Offer[], void, ApiConfig & { state: { catalog: CatalogState } }>(
+export const fetchOffers = createAsyncThunk<Offer[], void, ApiConfig>(
   'offers/fetch',
-  (_, { extra: api, signal }) => getList<Offer>(api, ApiRoute.Offers, signal),
-  { condition: (_, { getState }) => getState().catalog.status !== 'loading' }
+  (_, { extra: api, signal }) => getList(api, ApiRoute.Offers, signal, parseOffer),
+  { condition: (_, { getState }) => selectOffersStatus(getState()) !== RequestStatus.Loading }
 );
 
 export const login = createAsyncThunk<void, AuthCredentials, ApiConfig & { rejectValue: string }>(
@@ -56,8 +58,9 @@ export const login = createAsyncThunk<void, AuthCredentials, ApiConfig & { rejec
       const { data } = await api.post<AuthInfo>(ApiRoute.Login, credentials);
       dispatch(acceptSession(data));
     } catch (error) {
-      if (isAxiosError<{ message?: string }>(error) && error.response?.status === StatusCodes.BAD_REQUEST) {
-        return rejectWithValue(error.response.data?.message || 'Check your email and password.');
+      if (isAxiosError<{ message?: unknown }>(error) && error.response?.status === StatusCodes.BAD_REQUEST) {
+        const message = error.response.data?.message;
+        return rejectWithValue(typeof message === 'string' && message.trim() ? message : 'Check your email and password.');
       }
       throw error;
     }
@@ -90,10 +93,10 @@ export const fetchOfferPage = createAsyncThunk<OfferPageData, string, ApiConfig 
       if (!data) {
         return rejectWithValue(StatusCodes.NOT_FOUND);
       }
-      if (data.id !== id || !Array.isArray(data.images)) {
-        throw new Error('Invalid offer details.');
+      if (data.id !== id) {
+        throw new Error('Unexpected offer id.');
       }
-      offer = data;
+      offer = parseOfferDetails(data);
     } catch (error) {
       if (isAxiosError(error) && error.response) {
         return rejectWithValue(error.response.status);
@@ -101,25 +104,22 @@ export const fetchOfferPage = createAsyncThunk<OfferPageData, string, ApiConfig 
       throw error;
     }
     const [reviews, nearby] = await Promise.all([
-      getList<Review>(api, `${ApiRoute.Comments}/${encodedId}`, signal),
-      getList<Offer>(api, `${offerPath}${ApiRoute.Nearby}`, signal),
+      getList(api, `${ApiRoute.Comments}/${encodedId}`, signal, parseReview),
+      getList(api, `${offerPath}${ApiRoute.Nearby}`, signal, parseOffer),
     ]);
     return { offer, reviews, nearbyOffers: nearby.slice(0, MAX_NEARBY_OFFERS) };
   }
 );
 
-export const postReview = createAsyncThunk<Review, ReviewRequest, ApiConfig & { state: { session: SessionState } }>(
+export const postReview = createAsyncThunk<Review, ReviewRequest, ApiConfig>(
   'reviews/post',
   async ({ offerId, draft }, { extra: api, getState, dispatch, signal }) => {
-    const user = getState().session.user;
+    const user = selectUser(getState());
     try {
       const { data } = await api.post<Review>(`${ApiRoute.Comments}/${encodeURIComponent(offerId)}`, draft, { signal });
-      if (!data?.id || !data.user) {
-        throw new Error('Missing review details.');
-      }
-      return data;
+      return parseReview(data);
     } catch (error) {
-      if (isUnauthorized(error) && user && user === getState().session.user) {
+      if (isUnauthorized(error) && user && user === selectUser(getState())) {
         dropToken();
         dispatch(expireSession());
       }

@@ -1,4 +1,16 @@
-export type AuthorizationStatus = 'unknown' | 'authorized' | 'guest' | 'error';
+export enum SessionStatus {
+  Unknown = 'unknown',
+  Ready = 'ready',
+  Error = 'error',
+  Expired = 'expired',
+}
+
+export const AuthorizationStatus = {
+  Unknown: SessionStatus.Unknown,
+  Authorized: 'authorized',
+  Guest: 'guest',
+  Error: SessionStatus.Error,
+} as const;
 
 export type AuthCredentials = {
   email: string;

@@ -2,19 +2,24 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { AxiosInstance } from 'axios';
 import { StatusCodes } from 'http-status-codes';
 import { ApiRoute, getList, isUnauthorized } from '../services/api';
+import { parseOffer } from '../services/offer';
 import { dropToken } from '../services/token';
 import type { Offer, OfferDetails } from '../types/offer';
+import { RequestStatus } from '../types/request';
 import { expireSession } from './action';
-import type { FavoritesState } from './favorites-reducer';
-import type { SessionState } from './session-reducer';
+import type { State } from './reducer';
+import {
+  selectFavoriteChangeId, selectFavoritePending, selectFavoritesRequestId,
+  selectFavoritesStatus, selectHasPendingFavorites, selectUser,
+} from './selectors';
 
 type FavoriteChange = { id: string; isFavorite: boolean };
-type FavoriteResponse = OfferDetails & { previewImage?: string };
+type FavoriteResponse = FavoriteChange & (Offer | OfferDetails);
 type FetchMode = 'refresh' | void;
 
 type FavoritesConfig = {
   extra: AxiosInstance;
-  state: { favorites: FavoritesState; session: SessionState };
+  state: State;
   rejectValue: number;
 };
 
@@ -22,9 +27,9 @@ export const fetchFavorites = createAsyncThunk<Offer[], FetchMode, FavoritesConf
   'favorites/fetch',
   async (_, { extra: api, signal, requestId, getState, dispatch }) => {
     try {
-      return await getList<Offer>(api, ApiRoute.Favorites, signal);
+      return await getList(api, ApiRoute.Favorites, signal, parseOffer);
     } catch (error) {
-      if (isUnauthorized(error) && getState().favorites.requestId === requestId) {
+      if (isUnauthorized(error) && selectFavoritesRequestId(getState()) === requestId) {
         dropToken();
         dispatch(expireSession());
       }
@@ -32,9 +37,10 @@ export const fetchFavorites = createAsyncThunk<Offer[], FetchMode, FavoritesConf
     }
   },
   { condition: (mode, { getState }) => {
-    const { favorites, session } = getState();
-    return session.user !== null && favorites.status !== 'loading'
-      && (mode === 'refresh' || favorites.status !== 'ready');
+    const state = getState();
+    const status = selectFavoritesStatus(state);
+    return selectUser(state) !== null && status !== RequestStatus.Loading && !selectHasPendingFavorites(state)
+      && (mode === 'refresh' || status !== RequestStatus.Ready);
   } }
 );
 
@@ -45,9 +51,13 @@ export const changeFavorite = createAsyncThunk<Offer, FavoriteChange, FavoritesC
       const { data } = await api.post<FavoriteResponse>(
         `${ApiRoute.Favorites}/${encodeURIComponent(id)}/${Number(isFavorite)}`, undefined, { signal }
       );
-      return { ...data, previewImage: data.previewImage ?? data.images[0] };
+      if (data?.id !== id || data.isFavorite !== isFavorite) {
+        throw new Error('Unexpected bookmark response.');
+      }
+      const previewImage = 'previewImage' in data ? data.previewImage : data.images?.[0];
+      return parseOffer({ ...data, previewImage });
     } catch (error) {
-      if (isUnauthorized(error) && getState().favorites.pending[id] === requestId) {
+      if (isUnauthorized(error) && selectFavoriteChangeId(getState(), id) === requestId) {
         dropToken();
         dispatch(expireSession());
         return rejectWithValue(StatusCodes.UNAUTHORIZED);
@@ -56,7 +66,7 @@ export const changeFavorite = createAsyncThunk<Offer, FavoriteChange, FavoritesC
     }
   },
   { condition: ({ id }, { getState }) => {
-    const { favorites, session } = getState();
-    return session.user !== null && favorites.status === 'ready' && !favorites.pending[id];
+    const state = getState();
+    return selectUser(state) !== null && selectFavoritesStatus(state) === RequestStatus.Ready && !selectFavoritePending(state, id);
   } }
 );

@@ -1,5 +1,7 @@
 import { Fragment, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { ReviewDraft } from '../types/offer';
+import { RequestStatus } from '../types/request';
+import { useMountedRef } from '../use-mounted-ref';
 
 const ReviewLength = { Min: 50, Max: 300 } as const;
 const RATING_OPTIONS = [
@@ -10,17 +12,18 @@ const RATING_OPTIONS = [
   { value: 1, title: 'terribly' },
 ];
 
-type SubmitStatus = 'idle' | 'sending' | 'error';
+type SubmitStatus = RequestStatus.Idle | RequestStatus.Loading | RequestStatus.Error;
 
 type CommentFormProps = {
   onSubmit: (draft: ReviewDraft) => Promise<void>;
 };
 
 function CommentForm({ onSubmit }: CommentFormProps) {
+  const mountedRef = useMountedRef();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
-  const [status, setStatus] = useState<SubmitStatus>('idle');
-  const isSending = status === 'sending';
+  const [status, setStatus] = useState<SubmitStatus>(RequestStatus.Idle);
+  const isSending = status === RequestStatus.Loading;
   const isValid = rating > 0 && comment.trim().length >= ReviewLength.Min && comment.length <= ReviewLength.Max;
 
   function handleRatingChange(event: ChangeEvent<HTMLInputElement>) {
@@ -36,14 +39,18 @@ function CommentForm({ onSubmit }: CommentFormProps) {
     if (!isValid || isSending) {
       return;
     }
-    setStatus('sending');
+    setStatus(RequestStatus.Loading);
     try {
       await onSubmit({ rating, comment: comment.trim() });
-      setComment('');
-      setRating(0);
-      setStatus('idle');
+      if (mountedRef.current) {
+        setComment('');
+        setRating(0);
+        setStatus(RequestStatus.Idle);
+      }
     } catch {
-      setStatus('error');
+      if (mountedRef.current) {
+        setStatus(RequestStatus.Error);
+      }
     }
   }
 
@@ -91,7 +98,7 @@ function CommentForm({ onSubmit }: CommentFormProps) {
           {isSending ? 'Sending…' : 'Submit'}
         </button>
       </div>
-      {status === 'error' && <p role='alert'>Could not submit your review. Please try again.</p>}
+      {status === RequestStatus.Error && <p role='alert'>Could not submit your review. Please try again.</p>}
     </form>
   );
 }

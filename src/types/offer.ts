@@ -26,14 +26,12 @@ export const OFFER_TYPE_LABELS = {
   hotel: 'Hotel',
 };
 
-export type Offer = {
+export type BaseOffer = {
   id: string;
   title: string;
   type: keyof typeof OFFER_TYPE_LABELS;
   price: number;
-  previewImage: string;
   isPremium: boolean;
-  isFavorite: boolean;
   rating: number;
   city: {
     name: City;
@@ -42,7 +40,9 @@ export type Offer = {
   location: Location;
 };
 
-export type OfferDetails = Omit<Offer, 'previewImage'> & {
+export type Offer = BaseOffer & { previewImage: string };
+
+export type OfferDetails = BaseOffer & {
   description: string;
   images: string[];
   bedrooms: number;

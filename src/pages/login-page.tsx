@@ -3,6 +3,8 @@ import { Link, Navigate } from 'react-router-dom';
 import { CITIES } from '../cities';
 import Header from '../components/header';
 import { AppRoute } from '../routes';
+import { AuthorizationStatus } from '../types/auth';
+import { useMountedRef } from '../use-mounted-ref';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { changeCity } from '../store/action';
 import { login } from '../store/api-actions';
@@ -12,6 +14,7 @@ const PasswordPattern = { Letter: /\p{L}/u, Digit: /\d/ } as const;
 
 function LoginPage() {
   const dispatch = useAppDispatch();
+  const mountedRef = useMountedRef();
   const status = useAppSelector(selectAuthorizationStatus);
   const pending = useAppSelector(selectAuthRequestPending);
   const [error, setError] = useState('');
@@ -28,7 +31,7 @@ function LoginPage() {
     }
     setError('');
     const result = await dispatch(login({ email, password }));
-    if (login.rejected.match(result)) {
+    if (mountedRef.current && login.rejected.match(result)) {
       setError(result.payload || 'Could not sign in. Please try again.');
     }
   }
@@ -37,7 +40,7 @@ function LoginPage() {
     dispatch(changeCity(city));
   }
 
-  if (status === 'authorized') {
+  if (status === AuthorizationStatus.Authorized) {
     return <Navigate to={AppRoute.Main} replace />;
   }
 

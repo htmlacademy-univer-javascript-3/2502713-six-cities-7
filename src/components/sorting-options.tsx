@@ -2,6 +2,8 @@ import { memo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'rea
 import { SortType } from '../sorting';
 import './sorting-options.css';
 
+const ESCAPE_KEY = 'Escape';
+
 type SortingOptionsProps = {
   value: SortType;
   onChange: (sortType: SortType) => void;
@@ -23,7 +25,7 @@ function SortingOptions({ value, onChange }: SortingOptionsProps) {
   }
 
   function handleSortingKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (isOpen && event.key === 'Escape') {
+    if (isOpen && event.key === ESCAPE_KEY) {
       closeOptions();
     }
   }
