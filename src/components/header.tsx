@@ -1,6 +1,9 @@
 import { memo, useState } from 'react';
 import { Link, NavLink, useMatch } from 'react-router-dom';
 import { AppRoute } from '../routes';
+import { AuthorizationStatus } from '../types/auth';
+import { RequestStatus } from '../types/request';
+import { useMountedRef } from '../use-mounted-ref';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { logout } from '../store/api-actions';
 import { fetchFavorites } from '../store/favorites-actions';
@@ -8,6 +11,7 @@ import { selectAuthorizationStatus, selectAuthRequestPending, selectFavoritesCou
 
 function Header() {
   const dispatch = useAppDispatch();
+  const mountedRef = useMountedRef();
   const user = useAppSelector(selectUser);
   const isSessionExpired = useAppSelector(selectSessionExpired);
   const status = useAppSelector(selectAuthorizationStatus);
@@ -24,7 +28,9 @@ function Header() {
   async function handleLogoutClick() {
     setLogoutFailed(false);
     const result = await dispatch(logout());
-    setLogoutFailed(logout.rejected.match(result));
+    if (mountedRef.current) {
+      setLogoutFailed(logout.rejected.match(result));
+    }
   }
 
   return (
@@ -42,7 +48,7 @@ function Header() {
           </div>
           <nav className='header__nav'>
             <ul className='header__nav-list'>
-              {status === 'authorized' && user && (
+              {status === AuthorizationStatus.Authorized && user && (
                 <>
                   <li className='header__nav-item user'>
                     <Link className='header__nav-link header__nav-link--profile' to={AppRoute.Favorites}>
@@ -52,7 +58,7 @@ function Header() {
                       <span className='header__user-name user__name'>{user.email}</span>
                       {favoritesCount !== undefined && <span className='header__favorite-count'>{favoritesCount}</span>}
                     </Link>
-                    {favoritesStatus === 'error' && !isFavoritesPage && (
+                    {favoritesStatus === RequestStatus.Error && !isFavoritesPage && (
                       <button type='button' onClick={handleRetryClick}>Retry loading bookmarks</button>
                     )}
                   </li>
@@ -64,7 +70,7 @@ function Header() {
                   </li>
                 </>
               )}
-              {(status === 'guest' || status === 'error') && (
+              {(status === AuthorizationStatus.Guest || status === AuthorizationStatus.Error) && (
                 <li className='header__nav-item user'>
                   {isSessionExpired && <span role='alert'>Your session has expired. Please sign in again.</span>}
                   <Link className='header__nav-link header__nav-link--profile' to={AppRoute.Login}>

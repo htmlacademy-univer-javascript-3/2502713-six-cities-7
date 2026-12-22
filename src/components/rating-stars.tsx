@@ -1,8 +1,10 @@
 const MAX_RATING = 5;
 
+type RatingVariant = 'offer' | 'place-card' | 'reviews';
+
 type RatingStarsProps = {
   rating: number;
-  variant: 'offer' | 'place-card' | 'reviews';
+  variant: RatingVariant;
 };
 
 function RatingStars({ rating, variant }: RatingStarsProps) {

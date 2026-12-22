@@ -1,20 +1,21 @@
 import type { City } from './cities';
 import type { Offer, OfferDetails, Review } from './types/offer';
 
-function makeOffer(id: string, city: City, price: number, rating: number, isFavorite = false): Offer {
+function makeOffer(id: string, city: City, price: number, rating: number): Offer {
   const location = { latitude: 50, longitude: 4, zoom: 12 };
   return {
-    id, title: `Rental ${id}`, price, rating, isFavorite, isPremium: false, type: 'room',
+    id, title: `Rental ${id}`, price, rating, isPremium: false, type: 'room',
     previewImage: `/img/${id}.jpg`, location, city: { name: city, location },
   };
 }
 
 export const amsterdamOffers = [
   makeOffer('a', 'Amsterdam', 100, 4.8),
-  makeOffer('b', 'Amsterdam', 80, 4.1, true),
-  makeOffer('c', 'Amsterdam', 120, 4.5, true),
-  makeOffer('d', 'Amsterdam', 150, 5, true),
+  makeOffer('b', 'Amsterdam', 80, 4.1),
+  makeOffer('c', 'Amsterdam', 120, 4.5),
+  makeOffer('d', 'Amsterdam', 150, 5),
 ];
+export const favoriteOffers = amsterdamOffers.slice(1).map((offer) => ({ ...offer, isFavorite: true }));
 export const parisOffers = [makeOffer('e', 'Paris', 90, 4), makeOffer('f', 'Paris', 70, 5)];
 export const offers = [...amsterdamOffers, ...parisOffers];
 export const review: Review = {

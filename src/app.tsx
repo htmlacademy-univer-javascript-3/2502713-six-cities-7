@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppRoute } from './routes';
+import { AuthorizationStatus } from './types/auth';
 import { useAppDispatch, useAppSelector } from './store/hooks';
 import OffersLoader from './components/offers-loader';
 import PageStatus from './components/page-status';
@@ -23,10 +24,10 @@ function SessionRoutes() {
     void dispatch(checkAuthorization());
   }
 
-  if (status === 'unknown') {
+  if (status === AuthorizationStatus.Unknown) {
     return <PageStatus><Spinner label='Checking sign-in status…' /></PageStatus>;
   }
-  if (status === 'error') {
+  if (status === AuthorizationStatus.Error) {
     return (
       <PageStatus>
         <p role='alert'>Could not check your sign-in status.</p>

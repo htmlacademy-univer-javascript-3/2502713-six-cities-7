@@ -30,18 +30,18 @@ describe('Favorites reducer', () => {
     const both = favoritesReducer(adding, changeFavorite.pending('remove', remove));
     expect(both.pending).toEqual({ [offer.id]: 'add', [saved.id]: 'remove' });
     expect(both.ids).toEqual([saved.id]);
-    const removed = favoritesReducer(both, changeFavorite.fulfilled({ ...saved, ...remove }, 'remove', remove));
+    const removed = favoritesReducer(both, changeFavorite.fulfilled(saved, 'remove', remove));
     expect(removed.ids).toEqual([]);
     expect(removed.pending).toEqual({ [offer.id]: 'add' });
-    const added = favoritesReducer(removed, changeFavorite.fulfilled({ ...offer, ...add }, 'add', add));
-    expect(added.entities).toEqual({ [offer.id]: { ...offer, isFavorite: true } });
+    const added = favoritesReducer(removed, changeFavorite.fulfilled(offer, 'add', add));
+    expect(added.entities).toEqual({ [offer.id]: offer });
     expect(added.pending).toEqual({});
   });
 
   it('keeps saved offers on failure and ignores stale changes', () => {
     const pending = favoritesReducer(ready, changeFavorite.pending('remove', remove));
     expect(favoritesReducer(pending, changeFavorite.rejected(null, 'old', remove))).toBe(pending);
-    expect(favoritesReducer(pending, changeFavorite.fulfilled({ ...saved, ...remove }, 'old', remove))).toBe(pending);
+    expect(favoritesReducer(pending, changeFavorite.fulfilled(saved, 'old', remove))).toBe(pending);
     expect(favoritesReducer(pending, changeFavorite.rejected(null, 'remove', remove))).toEqual(ready);
   });
 
@@ -50,6 +50,6 @@ describe('Favorites reducer', () => {
     const cleared = favoritesReducer(pending, setAuthorization(null));
     expect(cleared).toEqual(favoritesReducer.getInitialState());
     const next = favoritesReducer(cleared, setAuthorization(profile));
-    expect(favoritesReducer(next, changeFavorite.fulfilled({ ...offer, ...add }, 'add', add))).toBe(next);
+    expect(favoritesReducer(next, changeFavorite.fulfilled(offer, 'add', add))).toBe(next);
   });
 });

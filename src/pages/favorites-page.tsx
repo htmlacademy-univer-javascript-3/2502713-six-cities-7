@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { City } from '../cities';
 import { AppRoute } from '../routes';
+import { RequestStatus } from '../types/request';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import Header from '../components/header';
 import OffersList from '../components/offers-list';
@@ -44,10 +45,10 @@ function FavoritesPage() {
     dispatch(changeCity(city));
   }
 
-  if (needsRefresh || status === 'idle' || status === 'loading') {
+  if (needsRefresh || status === RequestStatus.Idle || status === RequestStatus.Loading) {
     return <PageStatus><Spinner label='Loading saved offers…' /></PageStatus>;
   }
-  if (status === 'error') {
+  if (status === RequestStatus.Error) {
     return (
       <PageStatus>
         <p role='alert'>Could not load saved offers.</p>

@@ -19,7 +19,7 @@ export function isUnauthorized(error: unknown) {
   return isAxiosError(error) && error.response?.status === StatusCodes.UNAUTHORIZED;
 }
 
-export async function getList<T>(api: AxiosInstance, path: string, signal: AbortSignal): Promise<T[]> {
+export async function getList<T>(api: AxiosInstance, path: string, signal: AbortSignal, parseItem: (item: T) => T): Promise<T[]> {
   const { data } = await api.get<T[] | null | undefined | ''>(path, { signal });
   if (data === undefined || data === null || data === '') {
     return [];
@@ -27,7 +27,7 @@ export async function getList<T>(api: AxiosInstance, path: string, signal: Abort
   if (!Array.isArray(data)) {
     throw new Error('Expected a list in the server response.');
   }
-  return data;
+  return data.map(parseItem);
 }
 
 export function createAPI() {

@@ -9,7 +9,7 @@ import { getToken, saveToken } from './services/token';
 import { createAppStore } from './store';
 import { checkAuthorization, fetchOffers } from './store/api-actions';
 import { selectAuthorizationStatus } from './store/selectors';
-import { amsterdamOffers, getDetails, offers, parisOffers, profile, review, stubLocalStorage } from './test-data';
+import { amsterdamOffers, favoriteOffers, getDetails, offers, parisOffers, profile, review, stubLocalStorage } from './test-data';
 
 const api = createAPI();
 const server = new MockAdapter(api);
@@ -51,7 +51,7 @@ describe('Application routing', () => {
     );
     server.onGet('/offers').reply(200, offers);
     server.onGet('/favorite').reply(({ headers }) =>
-      headers?.['X-Token'] === account.token ? [200, offers.filter((offer) => offer.isFavorite)] : [401]
+      headers?.['X-Token'] === account.token ? [200, favoriteOffers] : [401]
     );
     offers.forEach((offer) => {
       server.onGet(`/offers/${offer.id}`).reply(200, getDetails(offer));
@@ -122,6 +122,29 @@ describe('Application routing', () => {
     await renderLoadedApp();
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load rental offers');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
+  it('lets visitors retry when a card has invalid map coordinates', async () => {
+    server.onGet('/offers').reply(200, [{ ...parisOffers[0], location: { latitude: null, longitude: 2, zoom: 13 } }]);
+    await renderLoadedApp();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load rental offers');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    server.onGet('/offers').reply(200, parisOffers);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: '2 places to stay in Paris' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/offers/a', { ...getDetails(offers[0]), host: null }],
+    ['/offers/a/nearby', [null]],
+    ['/comments/a', [{ ...review, date: 'not a date' }]],
+  ] as const)('handles malformed data from %s without crashing the offer page', async (path, response) => {
+    window.history.replaceState(null, '', '/offer/a');
+    server.onGet(path).reply(200, response);
+    await renderLoadedApp();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this offer');
+    expect(screen.getByRole('link', { name: 'Back to offers' })).toHaveAttribute('href', '/');
+    expect(window.location.pathname).toBe('/offer/a');
   });
 
   it('sorts by price and rating and restores the original order with Popular', async () => {
@@ -664,7 +687,7 @@ describe('Application routing', () => {
     const offer = parisOffers[0];
     server.onGet('/favorite').reply(200, []);
     server.onPost(`/favorite/${offer.id}/1`).reply(201, { ...getDetails(offer), isFavorite: true });
-    server.onPost(`/favorite/${offer.id}/0`).reply(200, getDetails(offer));
+    server.onPost(`/favorite/${offer.id}/0`).reply(200, { ...getDetails(offer), isFavorite: false });
     await renderLoadedApp({ isAuthorized: true });
 
     await user.click(within(screen.getAllByRole('article')[0]).getByRole('button', { pressed: false }));
@@ -750,9 +773,33 @@ describe('Application routing', () => {
     expect(window.location.pathname).toBe('/login');
   });
 
-  it('allows an authorized visitor to see private content', async () => {
-    const favoriteOffers = offers.filter((offer) => offer.isFavorite);
+  it('keeps the new page open if an earlier bookmark request returns 401 after navigation', async () => {
+    const user = userEvent.setup();
+    const [offer] = parisOffers;
+    let finishRequest: () => void;
+    const response = new Promise<void>((resolve) => {
+      finishRequest = resolve;
+    });
+    server.onPost(`/favorite/${offer.id}/1`).reply(async () => {
+      await response;
+      return [401];
+    });
+    await renderLoadedApp({ isAuthorized: true });
+    const card = within(screen.getAllByRole('article')[0]);
+    await user.click(card.getByRole('button'));
+    await user.click(within(card.getByRole('heading')).getByRole('link'));
+    expect(await screen.findByRole('heading', { level: 1, name: offer.title })).toBeInTheDocument();
 
+    await act(async () => {
+      finishRequest();
+      await response;
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your session has expired');
+    expect(window.location.pathname).toBe(`/offer/${offer.id}`);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('allows an authorized visitor to see private content', async () => {
     window.history.replaceState(null, '', '/favorites');
     await renderLoadedApp({ isAuthorized: true });
 

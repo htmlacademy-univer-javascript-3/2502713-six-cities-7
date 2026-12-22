@@ -34,6 +34,21 @@ describe('Offer requests', () => {
     expect(await store.dispatch(fetchOffers()).unwrap()).toEqual([]);
   });
 
+  it('keeps bookmark membership out of catalog and offer page data', async () => {
+    const { server, store } = setup();
+    const [offer, nearby] = offers;
+    server.onGet('/offers').reply(200, [{ ...offer, isFavorite: true }]);
+    server.onGet('/offers/a').reply(200, { ...getDetails(offer), isFavorite: false });
+    server.onGet('/offers/a/nearby').reply(200, [{ ...nearby, isFavorite: true }]);
+    server.onGet('/comments/a').reply(200, []);
+    await store.dispatch(fetchOffers()).unwrap();
+    await store.dispatch(fetchOfferPage(offer.id)).unwrap();
+    expect(store.getState().catalog.offers).toEqual([offer]);
+    expect(store.getState().offerPage).toEqual({
+      status: 'ready', data: { offer: getDetails(offer), nearbyOffers: [nearby], reviews: [] },
+    });
+  });
+
   it('encodes the offer id and combines details, reviews and at most three nearby offers', async () => {
     const { server, store } = setup();
     const offer = { ...getDetails(offers[0]), id: 'a/b' };
@@ -91,6 +106,13 @@ describe('Offer requests', () => {
     const result = await store.dispatch(postReview({ offerId: 'a', draft: { rating: 1, comment: '' } }));
     expect(result.type).toBe(postReview.rejected.type);
   });
+
+  it('rejects a malformed review before it reaches the review list', async () => {
+    const { server, store } = setup();
+    const draft = { comment: 'x'.repeat(50), rating: 5 };
+    server.onPost('/comments/a', draft).reply(201, { ...review, ...draft, date: null });
+    await expect(store.dispatch(postReview({ offerId: 'a', draft })).unwrap()).rejects.toMatchObject({ message: 'Invalid review.' });
+  });
 });
 
 describe('Favorite requests', () => {
@@ -137,12 +159,30 @@ describe('Favorite requests', () => {
     server.onGet('/favorite').reply(200, []);
     await store.dispatch(fetchFavorites()).unwrap();
     server.onPost('/favorite/a/1').reply(201, { ...getDetails(offer), isFavorite: true });
-    server.onPost('/favorite/a/0').reply(200, offer);
+    server.onPost('/favorite/a/0').reply(200, { ...offer, isFavorite: false });
     const first = store.dispatch(changeFavorite(add));
-    expect((await store.dispatch(changeFavorite(add))).meta).toMatchObject({ condition: true });
-    expect(await first.unwrap()).toMatchObject({ ...offer, isFavorite: true });
+    const duplicate = store.dispatch(changeFavorite(add));
+    const refresh = store.dispatch(fetchFavorites('refresh'));
+    expect((await duplicate).meta).toMatchObject({ condition: true });
+    expect((await refresh).meta).toMatchObject({ condition: true });
+    expect(await first.unwrap()).toEqual(offer);
+    expect(store.getState().favorites.entities[offer.id]).toEqual(offer);
     expect(await store.dispatch(changeFavorite({ id: offer.id, isFavorite: false })).unwrap()).toEqual(offer);
     expect(server.history.post).toHaveLength(2);
+  });
+
+  it.each([
+    { ...offer, id: 'wrong', isFavorite: true },
+    { ...offer, isFavorite: false },
+  ])('keeps the previous saved list if the server did not confirm the requested change', async (response) => {
+    const { server, store } = setup();
+    store.dispatch(setAuthorization(profile));
+    server.onGet('/favorite').reply(200, [saved]);
+    await store.dispatch(fetchFavorites()).unwrap();
+    server.onPost('/favorite/a/1').reply(201, response);
+    await expect(store.dispatch(changeFavorite(add)).unwrap()).rejects.toMatchObject({ message: 'Unexpected bookmark response.' });
+    expect(store.getState().favorites.ids).toEqual([saved.id]);
+    expect(store.getState().favorites.pending).toEqual({});
   });
 
   it('allows retry after a failed change', async () => {
@@ -175,6 +215,34 @@ describe('Session requests', () => {
     await store.dispatch(checkAuthorization()).unwrap();
     expect(selectAuthorizationStatus(store.getState())).toBe('guest');
     expect(server.history.get).toHaveLength(0);
+  });
+
+  it('loads public offers as a guest when the browser denies storage access', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem() {
+        throw new DOMException('Storage access denied', 'SecurityError');
+      },
+    });
+    server.onGet('/offers').reply(200, offers);
+    const store = createAppStore(api);
+    await store.dispatch(checkAuthorization()).unwrap();
+    expect(selectAuthorizationStatus(store.getState())).toBe('guest');
+    expect(await store.dispatch(fetchOffers()).unwrap()).toEqual(offers);
+    expect(server.history.get[0].headers?.['X-Token']).toBeUndefined();
+  });
+
+  it('rejects invalid profile data before saving the session', async () => {
+    server.onPost('/login').reply(200, { ...account, email: {} });
+    const store = createAppStore(api);
+    await expect(store.dispatch(login(credentials)).unwrap()).rejects.toMatchObject({ message: 'Missing account information.' });
+    expect(localStorage.getItem('six-cities-token')).toBeNull();
+    expect(store.getState().session.user).toBeNull();
+  });
+
+  it('returns a readable validation message when the server sends a non-text error', async () => {
+    server.onPost('/login').reply(400, { message: { error: 'Invalid email' } });
+    const store = createAppStore(api);
+    await expect(store.dispatch(login(credentials)).unwrap()).rejects.toBe('Check your email and password.');
   });
 
   it('ignores a late 401 for a review from a previous session', async () => {
